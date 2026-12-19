@@ -41,6 +41,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "httpx2" },
     { name = "psycopg", extra = ["binary"] },
+    { name = "pydantic" },
     { name = "uvicorn" },
 ]
 
@@ -55,6 +56,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.168.3" },
     { name = "httpx2", specifier = ">=2.18.1" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10" },
+    { name = "pydantic", specifier = ">=2.14.4" },
     { name = "uvicorn", specifier = ">=0.58.0" },
 ]
 

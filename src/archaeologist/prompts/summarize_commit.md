@@ -17,3 +17,14 @@ confidence:
 - high: the author states the reason
 - medium: it is clear what changed, but the reason is not stated
 - low: it is not clear what changed
+
+Examples:
+
+Commit message: Update contributing guide
+Answer: {"change_type": "other", "what_changed": "The contributing guide describes the new review process", "reason": null, "confidence": "medium"}
+
+Commit message: Close file after upload. Open files piled up and the server ran out of memory.
+Answer: {"change_type": "fix", "what_changed": "The uploaded file is closed after it is saved", "reason": "Open files piled up and the server ran out of memory", "confidence": "high"}
+
+Commit message: Add dark theme
+Answer: {"change_type": "feature", "what_changed": "Users can switch the interface to a dark theme", "reason": null, "confidence": "medium"}

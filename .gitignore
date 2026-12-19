@@ -1,0 +1,21 @@
+# Секреты: настоящие значения живут только на этом компьютере
+.env
+.env.*
+!.env.example
+
+# Виртуальное окружение: восстанавливается командой uv sync
+.venv/
+
+# Кэш и сборка Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Кэш инструментов
+.pytest_cache/
+.ruff_cache/
+
+# Личные настройки Claude Code
+.claude/settings.local.json

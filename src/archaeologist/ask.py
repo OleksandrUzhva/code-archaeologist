@@ -1,6 +1,7 @@
 """Ask the local model a question through the Ollama HTTP API."""
 
 import httpx2
+from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 URL = "http://localhost:11434/api/chat"
 MODEL = "qwen3:4b"
@@ -11,6 +12,27 @@ MAX_TOKENS = 3000
 # The local model is free. Claude Haiku 5.5 prices in USD per million tokens show the scale.
 INPUT_PRICE = 0.10
 OUTPUT_PRICE = 0.50
+
+
+def is_temporary(error: BaseException) -> bool:
+    """Tell whether the same request may succeed if it is sent again a bit later."""
+    if isinstance(error, httpx2.HTTPStatusError):
+        # 429 means too many requests, 5xx means a problem on the server side.
+        return error.response.status_code == 429 or error.response.status_code >= 500
+    return isinstance(error, httpx2.TimeoutException | httpx2.NetworkError)
+
+
+@retry(
+    retry=retry_if_exception(is_temporary),
+    wait=wait_exponential(multiplier=2),  # 2 seconds, then 4
+    stop=stop_after_attempt(3),
+    reraise=True,
+)
+def send(body: dict, timeout: int) -> dict:
+    """Send one request to the model, repeat it after a temporary failure."""
+    response = httpx2.post(URL, json=body, timeout=timeout)
+    response.raise_for_status()
+    return response.json()
 
 
 def chat(system: str, user: str, schema: dict | None = None) -> dict:
@@ -27,14 +49,15 @@ def chat(system: str, user: str, schema: dict | None = None) -> dict:
         ],
         "options": {"temperature": 0, "num_predict": MAX_TOKENS},
     }
+    # Reasoning can take minutes, the library gives up after 5 seconds by default.
+    timeout = 300
     if schema is not None:
         body["format"] = schema
         # Reasoning takes minutes and can use up the whole token limit.
         body["think"] = False
-    # A local model can take minutes, the library gives up after 5 seconds by default.
-    response = httpx2.post(URL, json=body, timeout=300)
-    response.raise_for_status()
-    data = response.json()
+        # An answer takes seconds, but loading the model can take a minute.
+        timeout = 120
+    data = send(body, timeout)
     # A cut-off answer comes with status 200, only this field tells it apart.
     if data["done_reason"] == "length":
         raise RuntimeError(f"The answer was cut off at {MAX_TOKENS} tokens")

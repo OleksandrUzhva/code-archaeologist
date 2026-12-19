@@ -9,6 +9,7 @@ dependencies = [
     "httpx2>=2.18.1",
     "psycopg[binary]>=3.3.10",
     "pydantic>=2.14.4",
+    "tenacity>=9.2.1",
     "uvicorn>=0.58.0",
 ]
 

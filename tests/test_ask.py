@@ -74,3 +74,58 @@ def test_chat_with_schema_limits_format_and_turns_reasoning_off(monkeypatch):
 
     assert sent[0]["format"] == {"type": "object"}
     assert sent[0]["think"] is False
+
+
+def fail_then_answer(failures: list, calls: list):
+    """Build a replacement for httpx2.post that raises or returns the failures first."""
+
+    def post(url, json, timeout):
+        calls.append(url)
+        request = httpx2.Request("POST", url)
+        if len(calls) > len(failures):
+            return httpx2.Response(200, json=make_reply("A snapshot.", "stop"), request=request)
+        failure = failures[len(calls) - 1]
+        if isinstance(failure, int):
+            return httpx2.Response(failure, request=request)
+        raise failure
+
+    return post
+
+
+@pytest.fixture
+def waits(monkeypatch) -> list:
+    """Record the pauses between attempts instead of really waiting."""
+    pauses = []
+    monkeypatch.setattr(ask.send.retry, "sleep", pauses.append)
+    return pauses
+
+
+@pytest.mark.parametrize(
+    "failure", [httpx2.ReadTimeout("slow"), httpx2.ConnectError("refused"), 429, 503]
+)
+def test_temporary_failure_is_repeated(monkeypatch, waits, failure):
+    calls = []
+    monkeypatch.setattr(httpx2, "post", fail_then_answer([failure], calls))
+
+    assert ask.ask("What is a commit?")["text"] == "A snapshot."
+    assert len(calls) == 2
+
+
+def test_attempts_stop_after_the_third_with_growing_pauses(monkeypatch, waits):
+    calls = []
+    failures = [httpx2.ReadTimeout("slow")] * 5
+    monkeypatch.setattr(httpx2, "post", fail_then_answer(failures, calls))
+
+    with pytest.raises(httpx2.ReadTimeout):
+        ask.ask("What is a commit?")
+    assert len(calls) == 3
+    assert waits == [2, 4]
+
+
+def test_permanent_failure_is_not_repeated(monkeypatch, waits):
+    calls = []
+    monkeypatch.setattr(httpx2, "post", fail_then_answer([404], calls))
+
+    with pytest.raises(httpx2.HTTPStatusError):
+        ask.ask("What is a commit?")
+    assert len(calls) == 1

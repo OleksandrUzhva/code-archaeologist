@@ -1,6 +1,7 @@
 import json
 import subprocess
 
+import httpx2
 import pytest
 from pydantic import ValidationError
 
@@ -63,3 +64,34 @@ def test_read_commit_returns_message_and_diff(tmp_path):
 
     assert commit.startswith("Message:\nAdd login")
     assert "+print('hi')" in commit
+
+
+def test_read_commit_explains_unknown_commit(tmp_path):
+    subprocess.run(["git", "-C", tmp_path, "init"], check=True, capture_output=True)
+
+    with pytest.raises(ValueError, match="Git cannot read the commit"):
+        summarize.read_commit(str(tmp_path), "abc123")
+
+
+def test_bad_commit_is_skipped_and_the_rest_is_processed(monkeypatch, capsys):
+    texts = {"good1": "Message:\nOne", "long": "x" * 10_000, "good2": "Message:\nTwo"}
+    monkeypatch.setattr(summarize, "read_commit", lambda repo, sha: texts[sha])
+    monkeypatch.setattr(summarize, "chat", fake_chat(ANSWER, []))
+
+    assert summarize.summarize_all("repo", ["good1", "long", "good2"]) == ["long"]
+
+    output = capsys.readouterr().out
+    assert "=== good1: One" in output
+    assert "=== long: SKIPPED\nThe commit is too long" in output
+    assert "=== good2: Two" in output
+
+
+def test_unavailable_model_stops_the_run(monkeypatch):
+    def chat(system, user, schema=None):
+        raise httpx2.ConnectError("refused")
+
+    monkeypatch.setattr(summarize, "read_commit", lambda repo, sha: "Message:\nOne")
+    monkeypatch.setattr(summarize, "chat", chat)
+
+    with pytest.raises(httpx2.ConnectError):
+        summarize.summarize_all("repo", ["one", "two"])

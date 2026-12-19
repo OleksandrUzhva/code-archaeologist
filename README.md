@@ -16,15 +16,17 @@ Point it at a file and a line, and it reconstructs the decision from commits, pu
 
 ## Getting started
 
-Requirements: [uv](https://docs.astral.sh/uv/) on Linux, macOS or WSL2. uv installs a suitable Python if needed.
+Requirements: [uv](https://docs.astral.sh/uv/) and Docker with Compose, on Linux, macOS or WSL2. uv installs a suitable Python if needed.
 
 ```bash
 git clone https://github.com/OleksandrUzhva/code-archaeologist.git
 cd code-archaeologist
-uv run archaeologist
+cp .env.example .env   # then set your own POSTGRES_PASSWORD
+docker compose up -d --wait
+uv run --env-file .env python -m archaeologist.db
 ```
 
-For now this prints a greeting, which confirms that the setup works.
+For now this starts PostgreSQL and prints its version, which confirms that the setup works.
 
 ## Roadmap
 

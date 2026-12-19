@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "AI agent that explains why code was written the way it was, using git history, PRs and issues"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "psycopg[binary]>=3.3.10",
+]
 
 [project.scripts]
 archaeologist = "archaeologist:main"

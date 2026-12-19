@@ -36,6 +36,13 @@ Run the tests:
 uv run --env-file .env pytest
 ```
 
+Ask a local model a test question (requires [Ollama](https://ollama.com) with the `qwen3:4b` model, not used by the API yet):
+
+```bash
+ollama pull qwen3:4b
+uv run python -m archaeologist.ask
+```
+
 ## Roadmap
 
 - [x] Project skeleton

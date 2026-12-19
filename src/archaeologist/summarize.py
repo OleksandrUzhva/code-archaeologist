@@ -1,12 +1,11 @@
 """Summarize commits of a local git repository with the language model."""
 
 import subprocess
-import sys
 from pathlib import Path
 
 import httpx2
 
-from archaeologist.ask import chat
+from archaeologist.ask import chat, estimate_cost
 from archaeologist.summary import CommitSummary
 
 PROMPT_FILE = Path(__file__).parent / "prompts" / "summarize_commit.md"
@@ -28,13 +27,13 @@ def read_commit(repo: str, sha: str) -> str:
     return result.stdout
 
 
-def summarize(commit: str) -> CommitSummary:
-    """Ask the model about the commit and validate its answer."""
+def summarize(commit: str) -> tuple[CommitSummary, dict]:
+    """Ask the model about the commit, return the validated summary and the raw answer."""
     if len(commit) > MAX_COMMIT_CHARS:
         raise ValueError(f"The commit is too long: {len(commit)} characters of {MAX_COMMIT_CHARS}")
     prompt = PROMPT_FILE.read_text(encoding="utf-8").strip()
     answer = chat(prompt, commit, schema=CommitSummary.model_json_schema())
-    return CommitSummary.model_validate_json(answer["text"])
+    return CommitSummary.model_validate_json(answer["text"]), answer
 
 
 def summarize_all(repo: str, shas: list[str]) -> list[str]:
@@ -43,7 +42,7 @@ def summarize_all(repo: str, shas: list[str]) -> list[str]:
     for sha in shas:
         try:
             commit = read_commit(repo, sha)
-            summary = summarize(commit)
+            summary, answer = summarize(commit)
         # These problems concern one commit, so the rest can still be processed.
         except (ValueError, RuntimeError, httpx2.TimeoutException) as error:
             print(f"=== {sha}: SKIPPED\n{error}\n")
@@ -53,17 +52,9 @@ def summarize_all(repo: str, shas: list[str]) -> list[str]:
         print(f"type:       {summary.change_type}")
         print(f"changed:    {summary.what_changed}")
         print(f"reason:     {summary.reason}")
-        print(f"confidence: {summary.confidence}\n")
+        print(f"confidence: {summary.confidence}")
+        tokens_in, tokens_out = answer["input_tokens"], answer["output_tokens"]
+        cost = estimate_cost(tokens_in, tokens_out)
+        print(f"tokens:     {tokens_in} in, {tokens_out} out")
+        print(f"cost:       free locally, about ${cost:.5f} with Claude Haiku 5.5\n")
     return failed
-
-
-if __name__ == "__main__":
-    repo, *shas = sys.argv[1:]
-    try:
-        failed = summarize_all(repo, shas)
-    # The model is unavailable, so every other commit would fail as well.
-    except httpx2.HTTPError as error:
-        sys.exit(f"The model is unavailable: {error}")
-    print(f"Done: {len(shas) - len(failed)}, skipped: {len(failed)}")
-    if failed:
-        sys.exit(1)

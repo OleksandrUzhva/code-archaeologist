@@ -33,7 +33,10 @@ def test_summarize_sends_prompt_and_schema_and_returns_summary(monkeypatch, tmp_
     monkeypatch.setattr(summarize, "PROMPT_FILE", prompt_file)
     monkeypatch.setattr(summarize, "chat", fake_chat(ANSWER, sent))
 
-    assert summarize.summarize("the diff") == CommitSummary(**ANSWER)
+    summary, answer = summarize.summarize("the diff")
+
+    assert summary == CommitSummary(**ANSWER)
+    assert answer["input_tokens"] == 10
     assert sent == [
         {
             "system": "Describe the commit.",
@@ -100,6 +103,8 @@ def test_bad_commit_is_skipped_and_the_rest_is_processed(monkeypatch, capsys):
     assert "=== good1: One" in output
     assert "=== long: SKIPPED\nThe commit is too long" in output
     assert "=== good2: Two" in output
+    assert "tokens:     10 in, 20 out" in output
+    assert "about $0.00001" in output
 
 
 def test_unavailable_model_stops_the_run(monkeypatch):

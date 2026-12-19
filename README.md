@@ -6,7 +6,7 @@ Answers the question "why was this code written this way?"
 
 Point it at a file and a line, and it reconstructs the decision from commits, pull requests, issues and discussions, then explains it with links to the sources.
 
-> **Status: early development.** The project skeleton is in place. The features below are planned, not yet available.
+> **Status: early development.** Summaries of single commits work with a local model. The features below are planned, not yet available.
 
 ## How it will work
 
@@ -36,18 +36,22 @@ Run the tests:
 uv run --env-file .env pytest
 ```
 
-Ask a local model a test question (requires [Ollama](https://ollama.com) with the `qwen3:4b` model, not used by the API yet):
+### Summarize commits
+
+Requires [Ollama](https://ollama.com) running locally with the `qwen3:4b` model:
 
 ```bash
 ollama pull qwen3:4b
-uv run python -m archaeologist.ask
+uv run archaeologist summarize <sha> --repo path/to/repository
 ```
+
+For every commit it prints the type of change, what changed, the reason, the confidence, the tokens used and an approximate price of the same request in a paid API. The reason is meant to come only from the commit message, but a small local model sometimes guesses it, so check the result. Commits longer than 9000 characters are skipped.
 
 ## Roadmap
 
 - [x] Project skeleton
 - [x] PostgreSQL, API skeleton, tests and CI
-- [ ] Structured commit summaries with an LLM
+- [x] Structured commit summaries with an LLM
 - [ ] Git and GitHub data sync
 - [ ] Semantic search over commits and PRs
 - [ ] Answers with citations: code chunking, hybrid search, reranking

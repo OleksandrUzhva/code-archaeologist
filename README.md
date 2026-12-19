@@ -1,5 +1,7 @@
 # Code Archaeologist
 
+[![CI](https://github.com/OleksandrUzhva/code-archaeologist/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/OleksandrUzhva/code-archaeologist/actions/workflows/ci.yml)
+
 Answers the question "why was this code written this way?"
 
 Point it at a file and a line, and it reconstructs the decision from commits, pull requests, issues and discussions, then explains it with links to the sources.
@@ -37,7 +39,7 @@ uv run --env-file .env pytest
 ## Roadmap
 
 - [x] Project skeleton
-- [ ] PostgreSQL, API skeleton, tests and CI
+- [x] PostgreSQL, API skeleton, tests and CI
 - [ ] Structured commit summaries with an LLM
 - [ ] Git and GitHub data sync
 - [ ] Semantic search over commits and PRs

@@ -13,17 +13,24 @@ INPUT_PRICE = 0.10
 OUTPUT_PRICE = 0.50
 
 
-def ask(question: str) -> dict:
-    """Send one question and return the answer text with the number of tokens used."""
+def chat(system: str, user: str, schema: dict | None = None) -> dict:
+    """Send a system rule and a user message, return the text with the number of tokens used.
+
+    With a JSON schema the answer is limited to that format.
+    """
     body = {
         "model": MODEL,
         "stream": False,
         "messages": [
-            {"role": "system", "content": "Always answer in Russian."},
-            {"role": "user", "content": question},
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
         ],
         "options": {"temperature": 0, "num_predict": MAX_TOKENS},
     }
+    if schema is not None:
+        body["format"] = schema
+        # Reasoning takes minutes and can use up the whole token limit.
+        body["think"] = False
     # A local model can take minutes, the library gives up after 5 seconds by default.
     response = httpx2.post(URL, json=body, timeout=300)
     response.raise_for_status()
@@ -36,6 +43,11 @@ def ask(question: str) -> dict:
         "input_tokens": data["prompt_eval_count"],
         "output_tokens": data["eval_count"],
     }
+
+
+def ask(question: str) -> dict:
+    """Send one question and return the answer text with the number of tokens used."""
+    return chat("Always answer in Russian.", question)
 
 
 def estimate_cost(input_tokens: int, output_tokens: int) -> float:

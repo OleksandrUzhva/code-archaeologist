@@ -26,6 +26,17 @@ def test_unknown_reason_is_accepted_as_none():
     assert CommitSummary(**make_data(reason=None)).reason is None
 
 
+@pytest.mark.parametrize("word", ["null", "None", " NULL "])
+def test_null_written_as_a_word_becomes_none(word):
+    assert CommitSummary(**make_data(reason=word)).reason is None
+
+
+def test_reason_that_only_contains_the_word_null_is_kept():
+    reason = "The API returned null for new users"
+
+    assert CommitSummary(**make_data(reason=reason)).reason == reason
+
+
 @pytest.mark.parametrize(
     ("changes", "message"),
     [

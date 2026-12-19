@@ -14,6 +14,14 @@ class CommitSummary(BaseModel):
     reason: str | None  # None means that the commit does not show the reason
     confidence: Literal["low", "medium", "high"]
 
+    @field_validator("reason", mode="before")
+    @classmethod
+    def null_word_means_unknown(cls, value: object) -> object:
+        # Small models write the word "null" instead of a real null.
+        if isinstance(value, str) and value.strip().lower() in ("null", "none"):
+            return None
+        return value
+
     @field_validator("what_changed", "reason")
     @classmethod
     def must_not_be_blank(cls, value: str | None, info: ValidationInfo) -> str | None:

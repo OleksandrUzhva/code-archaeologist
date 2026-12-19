@@ -64,3 +64,13 @@ def test_ask_fails_when_model_is_missing(monkeypatch):
 def test_estimate_cost_uses_different_prices_for_input_and_output():
     assert ask.estimate_cost(1_000_000, 0) == pytest.approx(0.10)
     assert ask.estimate_cost(0, 1_000_000) == pytest.approx(0.50)
+
+
+def test_chat_with_schema_limits_format_and_turns_reasoning_off(monkeypatch):
+    sent = []
+    monkeypatch.setattr(httpx2, "post", fake_post(200, make_reply("{}", "stop"), sent))
+
+    ask.chat("rule", "question", schema={"type": "object"})
+
+    assert sent[0]["format"] == {"type": "object"}
+    assert sent[0]["think"] is False

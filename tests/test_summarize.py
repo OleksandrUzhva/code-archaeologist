@@ -20,18 +20,34 @@ def fake_chat(answer: dict, sent: list):
     """Build a replacement for chat that records the request and returns a fixed answer."""
 
     def chat(system, user, schema=None):
-        sent.append({"user": user, "schema": schema})
+        sent.append({"system": system, "user": user, "schema": schema})
         return {"text": json.dumps(answer), "input_tokens": 10, "output_tokens": 20}
 
     return chat
 
 
-def test_summarize_sends_schema_and_returns_summary(monkeypatch):
+def test_summarize_sends_prompt_and_schema_and_returns_summary(monkeypatch, tmp_path):
     sent = []
+    prompt_file = tmp_path / "prompt.md"
+    prompt_file.write_text("Describe the commit.\n", encoding="utf-8")
+    monkeypatch.setattr(summarize, "PROMPT_FILE", prompt_file)
     monkeypatch.setattr(summarize, "chat", fake_chat(ANSWER, sent))
 
     assert summarize.summarize("the diff") == CommitSummary(**ANSWER)
-    assert sent == [{"user": "the diff", "schema": CommitSummary.model_json_schema()}]
+    assert sent == [
+        {
+            "system": "Describe the commit.",
+            "user": "the diff",
+            "schema": CommitSummary.model_json_schema(),
+        }
+    ]
+
+
+def test_prompt_describes_every_field_of_the_summary():
+    prompt = summarize.PROMPT_FILE.read_text(encoding="utf-8")
+
+    for field in CommitSummary.model_fields:
+        assert f"{field}:" in prompt
 
 
 def test_summarize_rejects_answer_that_breaks_the_format(monkeypatch):

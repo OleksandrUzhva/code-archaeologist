@@ -1,0 +1,7 @@
+# Only what the Dockerfile copies gets into the build: no secrets, no local environment.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src
+**/__pycache__

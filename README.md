@@ -22,11 +22,17 @@ Requirements: [uv](https://docs.astral.sh/uv/) and Docker with Compose, on Linux
 git clone https://github.com/OleksandrUzhva/code-archaeologist.git
 cd code-archaeologist
 cp .env.example .env   # then set your own POSTGRES_PASSWORD
-docker compose up -d --wait
-uv run --env-file .env python -m archaeologist.db
+docker compose up -d --build --wait
+curl http://127.0.0.1:8000/health
 ```
 
-For now this starts PostgreSQL and prints its version, which confirms that the setup works.
+For now this starts PostgreSQL and the API. A healthy service answers `{"status":"ok","database":"ok"}`. Interactive API docs are at http://127.0.0.1:8000/docs.
+
+Run the tests:
+
+```bash
+uv run --env-file .env pytest
+```
 
 ## Roadmap
 

@@ -1,6 +1,6 @@
 # Database schema
 
-> **Status: design.** The tables are not created yet.
+> **Status:** the tables are created by the migrations in `migrations/versions`. Nothing fills them yet.
 
 The schema stores git history and GitHub discussions so that a changed file can be traced to its commit, then to the pull request or issue, and then to the comments that explain the change.
 
@@ -85,7 +85,7 @@ erDiagram
 - **`comments.number` points to a pull request or an issue.** They share one numbering within a repository, so the number is unambiguous. A foreign key cannot point to two tables, so the loader has to check that the target exists.
 - **`comments.kind` is part of the key.** GitHub returns discussion comments, comments on code lines and reviews from different endpoints, and their ids are not guaranteed to differ from each other. The values are `discussion`, `code` and `review`.
 - **`authored_at` is when the change was written, `committed_at` is when the commit was created in its current form.** They differ after a rebase, for example.
-- **Empty values.** `added`, `deleted` and `diff` are empty for binary files, `merged_at` for pull requests that were not merged, `closed_at` for open issues, and `author` for deleted accounts.
+- **Empty values.** `added`, `deleted` and `diff` are empty for binary files, `merged_at` for pull requests that were not merged, `closed_at` for open issues, `body` when there is no text, and `author` in GitHub data when the account was deleted.
 
 ## Planned
 

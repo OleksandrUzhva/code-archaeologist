@@ -5,6 +5,7 @@ description = "AI agent that explains why code was written the way it was, using
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
     "fastapi>=0.168.3",
     "httpx2>=2.18.1",
     "psycopg[binary]>=3.3.10",
@@ -32,3 +33,6 @@ line-length = 100
 [tool.ruff.lint]
 # E, F: style and real mistakes; I: import order; UP: outdated syntax; B: likely bugs
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.alembic]
+script_location = "%(here)s/migrations"

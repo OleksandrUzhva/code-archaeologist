@@ -30,6 +30,14 @@ curl http://127.0.0.1:8000/health
 
 For now this starts PostgreSQL and the API. A healthy service answers `{"status":"ok","database":"ok"}`. Interactive API docs are at http://127.0.0.1:8000/docs.
 
+Create the tables, or update them after a new version:
+
+```bash
+uv run --env-file .env alembic upgrade head
+```
+
+The tables are described in [docs/schema.md](docs/schema.md). Nothing fills them yet.
+
 Run the tests:
 
 ```bash

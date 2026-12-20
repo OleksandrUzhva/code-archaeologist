@@ -99,13 +99,16 @@ def make_pull(number: int, *shas: str, has_more: bool = False) -> dict:
     return {"number": number, "commits": {"pageInfo": {"hasNextPage": has_more}, "nodes": nodes}}
 
 
-def test_only_saved_commits_are_linked_to_pull_requests(conn: psycopg.Connection) -> None:
+def test_commits_are_linked_to_saved_pull_requests(conn: psycopg.Connection) -> None:
     client = make_pulls_client(make_pull(46, "abc", "squashed"), make_pull(99, "abc"))
 
     for _ in range(2):
-        assert save_pull_commits(conn, client, 1, NAME) == 1
+        assert save_pull_commits(conn, client, 1, NAME) == 2
 
-    assert read_links(conn) == [("commit", "abc", "part_of", 46)]
+    assert read_links(conn) == [
+        ("commit", "abc", "part_of", 46),
+        ("commit", "squashed", "part_of", 46),
+    ]
 
 
 def test_long_pull_request_is_read_separately(conn: psycopg.Connection) -> None:
@@ -113,4 +116,4 @@ def test_long_pull_request_is_read_separately(conn: psycopg.Connection) -> None:
         make_pull(46, "first", has_more=True), rest=[{"sha": "first"}, {"sha": "abc"}]
     )
 
-    assert save_pull_commits(conn, client, 1, NAME) == 1
+    assert save_pull_commits(conn, client, 1, NAME) == 2

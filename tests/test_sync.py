@@ -7,7 +7,13 @@ import psycopg
 import pytest
 
 from archaeologist import cli, github, sync
-from archaeologist.git_history import Commit, FileChange, read_history, repository_name
+from archaeologist.git_history import (
+    Commit,
+    FileChange,
+    list_commits,
+    read_commits,
+    repository_name,
+)
 
 
 def git(repo: Path, *args: str) -> None:
@@ -40,12 +46,16 @@ def repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
+def read_history(repo: Path) -> list[Commit]:
+    return list(read_commits(str(repo), list_commits(str(repo))))
+
+
 def newest(repo: Path) -> Commit:
-    return next(read_history(str(repo)))
+    return read_history(repo)[0]
 
 
 def test_commit_has_author_dates_message_and_diff(repo: Path) -> None:
-    [commit] = read_history(str(repo))
+    [commit] = read_history(repo)
 
     assert len(commit.sha) == 40
     assert commit.author == "Anna"
@@ -62,7 +72,16 @@ def test_history_starts_with_the_newest_commit(repo: Path) -> None:
     (repo / "app.py").write_text("print('bye')\n")
     commit_all(repo, "Say bye")
 
-    assert [c.message.splitlines()[0] for c in read_history(str(repo))] == ["Say bye", "Add app"]
+    assert [c.message.splitlines()[0] for c in read_history(repo)] == ["Say bye", "Add app"]
+
+
+def test_only_requested_commits_are_read(repo: Path) -> None:
+    (repo / "app.py").write_text("print('bye')\n")
+    commit_all(repo, "Say bye")
+    newest_sha, _ = list_commits(str(repo))
+
+    assert [c.sha for c in read_commits(str(repo), [newest_sha])] == [newest_sha]
+    assert list(read_commits(str(repo), [])) == []
 
 
 def test_every_file_gets_its_own_diff(repo: Path) -> None:
@@ -123,7 +142,7 @@ def test_merge_has_no_files(repo: Path) -> None:
     git(repo, "switch", "--quiet", "main")
     git(repo, "merge", "--quiet", "--no-ff", "-m", "Merge feature", "feature")
 
-    commits = {commit.message.splitlines()[0]: commit for commit in read_history(str(repo))}
+    commits = {commit.message.splitlines()[0]: commit for commit in read_history(repo)}
 
     assert commits["Merge feature"].files == []
     assert [file.path for file in commits["Add feature"].files] == ["feature.py"]
@@ -131,7 +150,7 @@ def test_merge_has_no_files(repo: Path) -> None:
 
 def test_folder_without_repository_gives_clear_error(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="Git cannot read the history: .*not a git repository"):
-        list(read_history(str(tmp_path)))
+        read_history(tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -213,7 +232,7 @@ def test_github_is_used_only_with_a_token(
 
     monkeypatch.setenv("GITHUB_TOKEN", "secret")
     sync.sync(str(repo))
-    assert calls == [(1, "example/shop")]
+    assert calls == [(1, "example/shop", False)]
     assert "GitHub issues: 5" in capsys.readouterr().out
 
 
@@ -242,7 +261,7 @@ def test_sync_command_explains_missing_tables(
 def test_sync_command_explains_github_failures(
     monkeypatch: pytest.MonkeyPatch, error: Exception, message: str
 ) -> None:
-    def fail(repo: str) -> None:
+    def fail(repo: str, full: bool) -> None:
         raise error
 
     monkeypatch.setattr("sys.argv", ["archaeologist", "sync", "/code"])

@@ -22,6 +22,9 @@ def main() -> None:
 
     command = commands.add_parser("sync", help="save git and GitHub history to the database")
     command.add_argument("repo", help="path to the git repository")
+    command.add_argument(
+        "--full", action="store_true", help="load all GitHub data again, not only the changes"
+    )
     command.set_defaults(run=run_sync)
 
     args = parser.parse_args()
@@ -41,13 +44,13 @@ def run_summarize(args: argparse.Namespace) -> None:
 
 def run_sync(args: argparse.Namespace) -> None:
     try:
-        sync(args.repo)
+        sync(args.repo, args.full)
     except (ValueError, RuntimeError) as error:
         sys.exit(str(error))
     except psycopg.OperationalError as error:
         sys.exit(f"The database is unavailable: {error}")
-    except psycopg.errors.UndefinedTable:
-        sys.exit("The database has no tables. Create them: alembic upgrade head")
+    except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn):
+        sys.exit("The database tables are missing or outdated. Run: alembic upgrade head")
     except RateLimitError as error:
         sys.exit(
             f"The request limit is used up. {error}. Saved data is kept, run sync again later."

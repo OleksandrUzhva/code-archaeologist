@@ -34,8 +34,8 @@ LOG_COMMAND = [
     "--submodule=short",
     "--src-prefix=a/",
     "--dst-prefix=b/",
-    "HEAD",
-    "--",
+    "--no-walk=unsorted",  # only the listed commits, not their parents
+    "--stdin",
 ]
 
 
@@ -56,11 +56,30 @@ class Commit(BaseModel):
     files: list[FileChange]
 
 
-def read_history(repo: str) -> Iterator[Commit]:
-    """Yield the commits of the current branch one by one, the newest first."""
-    with tempfile.TemporaryFile() as errors:
+def list_commits(repo: str) -> list[str]:
+    """Return the hashes of all commits of the current branch, the newest first."""
+    result = subprocess.run(
+        ["git", "-C", repo, "rev-list", "HEAD", "--"],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if result.returncode != 0:
+        raise ValueError(f"Git cannot read the history: {result.stderr.strip()}")
+    return result.stdout.split()
+
+
+def read_commits(repo: str, shas: list[str]) -> Iterator[Commit]:
+    """Yield the given commits one by one."""
+    if not shas:
+        return
+    with tempfile.TemporaryFile() as hashes, tempfile.TemporaryFile() as errors:
+        hashes.write("\n".join(shas).encode())
+        hashes.seek(0)
         command = ["git", "-C", repo, *LOG_COMMAND]
-        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=errors) as process:
+        with subprocess.Popen(
+            command, stdin=hashes, stdout=subprocess.PIPE, stderr=errors
+        ) as process:
             yield from parse_log(process.stdout)
         if process.returncode != 0:
             errors.seek(0)

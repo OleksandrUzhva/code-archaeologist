@@ -2,7 +2,8 @@
 
 import time
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 
 import httpx2
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
@@ -14,11 +15,11 @@ PAGE_SIZE = 100  # the most that GitHub allows
 # One request returns the details of a hundred pull requests.
 # REST would need a separate request for every pull request.
 PULLS_QUERY = """
-query($owner: String!, $name: String!, $after: String) {
+query($owner: String!, $name: String!, $after: String, $order: IssueOrder!) {
   repository(owner: $owner, name: $name) {
-    pullRequests(first: 100, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) {
+    pullRequests(first: 100, after: $after, orderBy: $order) {
       pageInfo { hasNextPage endCursor }
-      nodes { number DETAILS }
+      nodes { number updatedAt DETAILS }
     }
   }
 }
@@ -96,6 +97,17 @@ def raise_rate_limit(ready_at: float) -> None:
     raise RateLimitError(f"GitHub accepts requests again at {local_time:%H:%M:%S %Z}")
 
 
+def get_server_time(client: httpx2.Client) -> datetime:
+    """Return the time on the GitHub side: the clock of this computer can be wrong."""
+    # This address does not count towards the request limit.
+    return parsedate_to_datetime(send(client, "GET", "/rate_limit").headers["date"])
+
+
+def changed_after(since: datetime | None) -> dict[str, str]:
+    """Build the parameter that limits a list to the items changed at this time or later."""
+    return {"since": f"{since.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}"} if since else {}
+
+
 def read_pages(client: httpx2.Client, path: str, **params: str) -> Iterator[list[dict]]:
     """Yield the pages of a list one by one, following the links to the next page."""
     response = send(client, "GET", path, params={"per_page": PAGE_SIZE, **params})
@@ -106,10 +118,19 @@ def read_pages(client: httpx2.Client, path: str, **params: str) -> Iterator[list
         yield response.json()
 
 
-def read_issues(client: httpx2.Client, name: str) -> Iterator[list[dict]]:
+def read_issues(
+    client: httpx2.Client, name: str, since: datetime | None = None
+) -> Iterator[list[dict]]:
     """Yield issues together with pull requests: for GitHub a pull request is also an issue."""
     # The oldest go first, so items created during the download do not shift the pages.
-    return read_pages(client, f"/repos/{name}/issues", state="all", sort="created", direction="asc")
+    return read_pages(
+        client,
+        f"/repos/{name}/issues",
+        state="all",
+        sort="created",
+        direction="asc",
+        **changed_after(since),
+    )
 
 
 def read_issue(client: httpx2.Client, name: str, number: int) -> dict | None:
@@ -125,29 +146,52 @@ def read_issue(client: httpx2.Client, name: str, number: int) -> dict | None:
     return None if moved else issue
 
 
-def read_comments(client: httpx2.Client, name: str, kind: str) -> Iterator[list[dict]]:
+def read_comments(
+    client: httpx2.Client, name: str, kind: str, since: datetime | None = None
+) -> Iterator[list[dict]]:
     """Yield comments of the whole repository: from discussions or on lines of code."""
     section = {"discussion": "issues", "code": "pulls"}[kind]
-    return read_pages(client, f"/repos/{name}/{section}/comments", sort="created", direction="asc")
+    return read_pages(
+        client,
+        f"/repos/{name}/{section}/comments",
+        sort="created",
+        direction="asc",
+        **changed_after(since),
+    )
 
 
-def read_pulls(client: httpx2.Client, name: str, details: str) -> Iterator[list[dict]]:
+def read_pulls(
+    client: httpx2.Client, name: str, details: str, since: datetime | None
+) -> Iterator[list[dict]]:
     """Yield pages of pull requests with the requested details."""
+    # GraphQL has no since parameter here. Start with the latest changes and stop at an old one.
+    order = (
+        {"field": "UPDATED_AT", "direction": "DESC"}
+        if since
+        else {"field": "CREATED_AT", "direction": "ASC"}
+    )
     owner, repository = name.split("/")
     query = PULLS_QUERY.replace("DETAILS", details)
     after = None
     while True:
-        variables = {"owner": owner, "name": repository, "after": after}
+        variables = {"owner": owner, "name": repository, "after": after, "order": order}
         pulls = send_query(client, query, variables)["repository"]["pullRequests"]
-        yield pulls["nodes"]
-        if not pulls["pageInfo"]["hasNextPage"]:
+        changed = [
+            pull
+            for pull in pulls["nodes"]
+            if since is None or datetime.fromisoformat(pull["updatedAt"]) >= since
+        ]
+        yield changed
+        if len(changed) < len(pulls["nodes"]) or not pulls["pageInfo"]["hasNextPage"]:
             return
         after = pulls["pageInfo"]["endCursor"]
 
 
-def read_reviews(client: httpx2.Client, name: str) -> Iterator[list[dict]]:
+def read_reviews(
+    client: httpx2.Client, name: str, since: datetime | None = None
+) -> Iterator[list[dict]]:
     """Yield reviews in the same form as comments from REST, with the number added."""
-    for pulls in read_pulls(client, name, REVIEWS):
+    for pulls in read_pulls(client, name, REVIEWS, since):
         page = []
         for pull in pulls:
             number, reviews = pull["number"], pull["reviews"]
@@ -169,9 +213,11 @@ def read_reviews(client: httpx2.Client, name: str) -> Iterator[list[dict]]:
         yield page
 
 
-def read_pull_commits(client: httpx2.Client, name: str) -> Iterator[list[dict]]:
+def read_pull_commits(
+    client: httpx2.Client, name: str, since: datetime | None = None
+) -> Iterator[list[dict]]:
     """Yield the hashes of commits with the number of their pull request."""
-    for pulls in read_pulls(client, name, COMMITS):
+    for pulls in read_pulls(client, name, COMMITS, since):
         page = []
         for pull in pulls:
             number, commits = pull["number"], pull["commits"]

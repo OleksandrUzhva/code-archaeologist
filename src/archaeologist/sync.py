@@ -6,25 +6,27 @@ from collections.abc import Iterable
 import psycopg
 
 from archaeologist import db, github
-from archaeologist.git_history import Commit, read_history, repository_name
+from archaeologist.git_history import Commit, list_commits, read_commits, repository_name
 from archaeologist.links import save_text_links
 from archaeologist.sync_github import sync_github
 
 
-def sync(repo: str) -> None:
-    """Save the git history, then the discussions from GitHub, and print the result."""
+def sync(repo: str, full: bool = False) -> None:
+    """Save new commits, then the changes from GitHub, and print the result."""
     name = repository_name(repo)
     with db.connect() as conn:
         # Without autocommit the whole run would be one long transaction.
         conn.autocommit = True
         repo_id = get_repo_id(conn, name)
-        added, known = save_history(conn, repo_id, read_history(repo))
-        print(f"Commits added: {added}, already saved: {known}")
+        shas = list_commits(repo)
+        new = find_new(conn, repo_id, shas)
+        save_history(conn, repo_id, read_commits(repo, new))
+        print(f"Commits added: {len(new)}, already saved: {len(shas) - len(new)}")
 
         token = os.environ.get("GITHUB_TOKEN")
         if token:
             with github.create_client(token) as client:
-                counts = sync_github(conn, client, repo_id, name)
+                counts = sync_github(conn, client, repo_id, name, full)
             for what, count in counts.items():
                 print(f"GitHub {what}: {count}")
         else:
@@ -44,16 +46,16 @@ def get_repo_id(conn: psycopg.Connection, name: str) -> int:
     return row[0]
 
 
-def save_history(
-    conn: psycopg.Connection, repo_id: int, commits: Iterable[Commit]
-) -> tuple[int, int]:
-    added = known = 0
+def find_new(conn: psycopg.Connection, repo_id: int, shas: list[str]) -> list[str]:
+    """Return the commits that are not in the database, in the same order."""
+    rows = conn.execute("SELECT sha FROM commits WHERE repo_id = %s", [repo_id])
+    saved = {sha for (sha,) in rows}
+    return [sha for sha in shas if sha not in saved]
+
+
+def save_history(conn: psycopg.Connection, repo_id: int, commits: Iterable[Commit]) -> None:
     for commit in commits:
-        if save_commit(conn, repo_id, commit):
-            added += 1
-        else:
-            known += 1
-    return added, known
+        save_commit(conn, repo_id, commit)
 
 
 def save_commit(conn: psycopg.Connection, repo_id: int, commit: Commit) -> bool:

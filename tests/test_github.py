@@ -1,6 +1,8 @@
 """Nothing here calls the real GitHub: a fake transport answers the requests."""
 
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 
 import httpx2
 import psycopg
@@ -75,6 +77,7 @@ def make_pull(number: int, *review_ids: int, has_more: bool = False) -> dict:
     ]
     return {
         "number": number,
+        "updatedAt": DATE,
         "reviews": {"pageInfo": {"hasNextPage": has_more}, "nodes": reviews},
         "commits": {"pageInfo": {"hasNextPage": False}, "nodes": [{"commit": {"oid": "abc"}}]},
     }
@@ -238,10 +241,12 @@ def test_target_missing_from_the_list_is_loaded_by_number(conn: psycopg.Connecti
     )
     pages = [[make_comment(1, 46), make_comment(2, 47), make_comment(3, 48)], [make_comment(4, 47)]]
 
-    pages = add_missing_targets(conn, client, 1, "example/shop", pages)
+    known: set[int] = set()
+    pages = add_missing_targets(conn, client, 1, "example/shop", pages, known)
 
     assert save_comments(conn, 1, "discussion", pages) == (1, 3)
     assert conn.execute("SELECT number FROM issues").fetchall() == [(46,)]
+    assert known == {46}
     assert [r.url.path.rsplit("/")[-1] for r in requests] == ["46", "47", "48"]
 
 
@@ -270,32 +275,155 @@ def test_deleted_accounts_and_forbidden_characters(conn: psycopg.Connection) -> 
     assert rows == [(None, "zero \ufffd byte"), (None, "half of an emoji ?")]
 
 
-def test_everything_is_saved_once_after_two_runs(conn: psycopg.Connection) -> None:
-    def answer(request: httpx2.Request) -> httpx2.Response:
-        if request.url.path == "/graphql":
-            return make_pulls(make_pull(46, 1))
+class FakeGitHub:
+    """Keep a few items and answer like GitHub, including the filter by time."""
+
+    def __init__(self) -> None:
+        self.now = datetime(2026, 3, 2, 12, 0, tzinfo=UTC)
+        self.pulls = [make_pull(46, 1)]
         pull_url = {"issue_url": None, "pull_request_url": "https://api.github.com/x/pulls/46"}
-        replies = {
+        self.lists = {
             "/repos/example/shop/issues": [
-                make_issue(45),
-                make_issue(46, pull_request={"merged_at": None}),
+                make_issue(45, updated_at=DATE),
+                make_issue(46, updated_at=DATE, pull_request={"merged_at": None}),
             ],
-            "/repos/example/shop/issues/comments": [make_comment(1, 45)],
-            "/repos/example/shop/pulls/comments": [make_comment(1, 46, **pull_url)],
+            "/repos/example/shop/issues/comments": [make_comment(1, 45, updated_at=DATE)],
+            "/repos/example/shop/pulls/comments": [
+                make_comment(1, 46, updated_at=DATE, **pull_url)
+            ],
         }
-        return httpx2.Response(200, json=replies[request.url.path])
+        self.broken_path = None
 
-    for _ in range(2):
-        assert sync_github(conn, make_client(answer), 1, "example/shop") == {
-            "issues": 1,
-            "pull requests": 1,
-            "discussion comments": 1,
-            "code comments": 1,
-            "review comments": 1,
-            "issues and pull requests missing from the list": 0,
-            "skipped comments": 0,
-            "commits in pull requests": 0,
-        }
+    @property
+    def issues(self) -> list[dict]:
+        return self.lists["/repos/example/shop/issues"]
 
+    @property
+    def comments(self) -> list[dict]:
+        return self.lists["/repos/example/shop/issues/comments"]
+
+    def answer(self, request: httpx2.Request) -> httpx2.Response:
+        path = request.url.path
+        if path == self.broken_path:
+            return httpx2.Response(404)
+        if path == "/rate_limit":
+            return httpx2.Response(200, json={}, headers={"date": format_datetime(self.now, True)})
+        if path == "/graphql":
+            return make_pulls(*self.pulls)
+        since = request.url.params.get("since", "")
+        return httpx2.Response(200, json=[i for i in self.lists[path] if i["updated_at"] >= since])
+
+
+@pytest.fixture
+def fake() -> FakeGitHub:
+    return FakeGitHub()
+
+
+def run(conn: psycopg.Connection, fake: FakeGitHub, full: bool = False) -> dict[str, int]:
+    return sync_github(conn, make_client(fake.answer), 1, "example/shop", full)
+
+
+def read_state(conn: psycopg.Connection) -> str:
+    return conn.execute("SELECT state FROM issues WHERE number = 45").fetchone()[0]
+
+
+def test_first_run_loads_everything(conn: psycopg.Connection, fake: FakeGitHub) -> None:
+    assert run(conn, fake) == {
+        "issues": 1,
+        "pull requests": 1,
+        "discussion comments": 1,
+        "code comments": 1,
+        "review comments": 1,
+        "issues and pull requests missing from the list": 0,
+        "skipped comments": 0,
+        "commits in pull requests": 1,
+        "deleted items": 0,
+    }
     rows = conn.execute("SELECT kind, id, number FROM comments ORDER BY kind").fetchall()
     assert rows == [("code", 1, 46), ("discussion", 1, 45), ("review", 1, 46)]
+
+
+def test_second_run_loads_only_changes(conn: psycopg.Connection, fake: FakeGitHub) -> None:
+    run(conn, fake)
+    fake.now += timedelta(hours=1)
+    fake.issues[0] |= {"state": "closed", "updated_at": "2026-03-02T12:30:00Z"}
+
+    counts = run(conn, fake)
+
+    assert {what for what, count in counts.items() if count} == {"issues"}
+    assert read_state(conn) == "closed"
+
+
+def test_change_made_during_a_run_is_not_lost(conn: psycopg.Connection, fake: FakeGitHub) -> None:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        response = fake.answer(request)
+        if request.url.path.endswith("/example/shop/issues"):
+            # The list has just been sent, and now somebody closes the issue.
+            fake.now += timedelta(minutes=3)
+            fake.issues[0] |= {"state": "closed", "updated_at": "2026-03-02T12:03:00Z"}
+        return response
+
+    sync_github(conn, make_client(answer), 1, "example/shop")
+    assert read_state(conn) == "open"
+
+    fake.now += timedelta(hours=1)
+    run(conn, fake)
+    assert read_state(conn) == "closed"
+
+
+def test_failed_run_is_not_remembered(conn: psycopg.Connection, fake: FakeGitHub) -> None:
+    fake.broken_path = "/repos/example/shop/pulls/comments"
+    with pytest.raises(httpx2.HTTPStatusError):
+        run(conn, fake)
+
+    fake.broken_path = None
+    fake.now += timedelta(hours=1)
+
+    assert run(conn, fake)["code comments"] == 1
+
+
+def test_weekly_run_is_full_and_deletes_what_github_deleted(
+    conn: psycopg.Connection, fake: FakeGitHub
+) -> None:
+    run(conn, fake)
+    fake.comments.clear()
+
+    fake.now += timedelta(days=6)
+    assert "deleted items" not in run(conn, fake)
+
+    # The quick run the day before must not postpone the full one.
+    fake.now += timedelta(days=1)
+    assert run(conn, fake)["deleted items"] == 1
+    rows = conn.execute("SELECT kind FROM comments ORDER BY kind").fetchall()
+    assert rows == [("code",), ("review",)]
+
+
+def test_full_run_can_be_requested(conn: psycopg.Connection, fake: FakeGitHub) -> None:
+    run(conn, fake)
+    del fake.issues[0], fake.comments[0]
+
+    assert run(conn, fake, full=True)["deleted items"] == 2
+
+    assert conn.execute("SELECT count(*) FROM issues").fetchone() == (0,)
+
+
+def test_full_run_keeps_other_repositories(conn: psycopg.Connection, fake: FakeGitHub) -> None:
+    other_id = sync.get_repo_id(conn, "example/blog")
+    save_issues(conn, other_id, [[make_issue(7)]])
+    save_comments(conn, other_id, "discussion", [[make_comment(500, 7)]])
+
+    assert run(conn, fake)["deleted items"] == 0
+
+    assert conn.execute("SELECT id FROM comments WHERE number = 7").fetchall() == [(500,)]
+
+
+def test_old_pull_requests_stop_the_reading() -> None:
+    old = make_pull(40, 9) | {"updatedAt": "2026-01-01T00:00:00Z"}
+    client, requests = answer_in_turn(make_pulls(make_pull(46, 1), old, next_cursor="abc"))
+    since = datetime(2026, 2, 1, tzinfo=UTC)
+
+    pages = list(github.read_reviews(client, "example/shop", since))
+
+    assert [review["number"] for page in pages for review in page] == [46]
+    assert len(requests) == 1
+    assert b"UPDATED_AT" in requests[0].content

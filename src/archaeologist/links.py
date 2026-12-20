@@ -1,6 +1,7 @@
 """Find and save links from commits and pull requests to other pull requests and issues."""
 
 import re
+from datetime import datetime
 
 import httpx2
 import psycopg
@@ -75,26 +76,31 @@ def save_text_links(conn: psycopg.Connection, repo_id: int, name: str) -> dict[s
 
 
 def save_pull_commits(
-    conn: psycopg.Connection, client: httpx2.Client, repo_id: int, name: str
+    conn: psycopg.Connection,
+    client: httpx2.Client,
+    repo_id: int,
+    name: str,
+    since: datetime | None = None,
 ) -> int:
-    """Save which commits belong to which pull request and return the number of links."""
+    """Save which commits belong to which pull request and return how many were received.
+
+    The commit itself can be missing: it was squashed, or the local copy is behind GitHub.
+    """
     known = known_numbers(conn, repo_id)
-    shas = {sha for (sha,) in conn.execute("SELECT sha FROM commits WHERE repo_id = %s", [repo_id])}
-    count = 0
-    for page in github.read_pull_commits(client, name):
-        # Commits that were squashed or never merged are not in the history of the branch.
-        rows = [
-            (repo_id, item["sha"], item["number"])
-            for item in page
-            if item["sha"] in shas and item["number"] in known
-        ]
-        with conn.transaction(), conn.cursor() as cursor:
-            cursor.executemany(
-                "INSERT INTO links VALUES (%s, 'commit', %s, 'part_of', %s) ON CONFLICT DO NOTHING",
-                rows,
-            )
-        count += len(rows)
-    return count
+    rows = [
+        (repo_id, item["sha"], item["number"])
+        for page in github.read_pull_commits(client, name, since)
+        for item in page
+        if item["number"] in known
+    ]
+    with conn.transaction(), conn.cursor() as cursor:
+        if since is None:  # everything was received, so the previous links are not needed
+            cursor.execute("DELETE FROM links WHERE repo_id = %s AND kind = 'part_of'", [repo_id])
+        cursor.executemany(
+            "INSERT INTO links VALUES (%s, 'commit', %s, 'part_of', %s) ON CONFLICT DO NOTHING",
+            rows,
+        )
+    return len(rows)
 
 
 def known_numbers(conn: psycopg.Connection, repo_id: int) -> set[int]:

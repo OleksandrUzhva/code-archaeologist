@@ -6,7 +6,7 @@ Answers the question "why was this code written this way?"
 
 Point it at a file and a line, and it reconstructs the decision from commits, pull requests, issues and discussions, then explains it with links to the sources.
 
-> **Status: early development.** Summaries of single commits work with a local model. The features below are planned, not yet available.
+> **Status: early development.** Two parts work: collecting git and GitHub history into PostgreSQL, and summaries of single commits with a local model. The other features below are planned, not yet available.
 
 ## How it will work
 
@@ -54,7 +54,7 @@ uv run --env-file .env archaeologist sync path/to/repository
 
 GitHub data needs a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with read-only access to public repositories in `GITHUB_TOKEN` in `.env`. Without it only the git history is saved.
 
-The command can be repeated safely: it adds new data, updates changed data and creates no duplicates. For now every run reads everything again, about 6 minutes for Flask.
+The command can be repeated safely: it adds new data, updates changed data and creates no duplicates. The first run takes about 6 minutes for Flask. Later runs load only the changes. Once a week, or with `--full`, everything is loaded again to find what was deleted on GitHub.
 
 It also finds links such as `#123` and `fixes #45`, so a commit leads to its pull request and the issue behind it.
 
@@ -74,7 +74,7 @@ For every commit it prints the type of change, what changed, the reason, the con
 - [x] Project skeleton
 - [x] PostgreSQL, API skeleton, tests and CI
 - [x] Structured commit summaries with an LLM
-- [ ] Git and GitHub data sync
+- [x] Git and GitHub data sync
 - [ ] Semantic search over commits and PRs
 - [ ] Answers with citations: code chunking, hybrid search, reranking
 - [ ] Quality evaluation: retrieval and answer metrics

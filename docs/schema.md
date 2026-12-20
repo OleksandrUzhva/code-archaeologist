@@ -21,6 +21,8 @@ erDiagram
     repositories {
         bigint id PK
         text name UK
+        timestamptz github_synced_at
+        timestamptz github_full_sync_at
     }
     commits {
         bigint repo_id PK, FK
@@ -99,6 +101,7 @@ erDiagram
 - **`authored_at` is when the change was written, `committed_at` is when the commit was created in its current form.** They differ after a rebase, for example.
 - **Commits are skipped, GitHub data is updated.** A commit never changes, but an issue can be closed and a comment can be edited.
 - **Reviews without text are not stored:** an approval without words explains nothing.
+- **`github_synced_at` is the start of the last successful run**, so changes made during the run get into the next one. `github_full_sync_at` is the same for the last full run, which also deletes what GitHub no longer has.
 - **Merge commits have no files**, because their changes are already in the commits they join.
 - **A renamed file is two rows:** the old path is deleted and the new one is added.
 - **Empty values.** `added`, `deleted` and `diff` are empty for binary files, `merged_at` for pull requests that were not merged, `closed_at` for open issues, `body` when there is no text, and `author` in GitHub data when the account was deleted.
@@ -115,6 +118,6 @@ erDiagram
 | `target_number` | the number of a pull request or an issue |
 
 - **`mentions` and `closes` come from texts:** commit messages, titles and descriptions of pull requests. `closes` means that the number follows a word such as `fixes` or `closes`. These links are rebuilt on every run, so a link disappears when the text was edited.
-- **`part_of` comes from GitHub:** the commit belongs to the pull request, even if its message has no number. Squashed commits are not stored, because they are not in the history of the branch.
+- **`part_of` comes from GitHub:** the commit belongs to the pull request, even if its message has no number. The commit itself can be missing from `commits`: it was squashed, or the local copy of the repository is behind GitHub.
 - **References to other repositories are ignored**, and so are numbers that do not exist in this one. A color such as `#333` can still be taken for an issue with the same number.
-- **The database does not check sources and targets**, because they can be in different tables. The loader saves only links between known items.
+- **The database does not check sources and targets**, because they can be in different tables. The loader saves only links to known pull requests and issues.

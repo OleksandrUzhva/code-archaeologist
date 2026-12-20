@@ -6,6 +6,7 @@ import sys
 import httpx2
 import psycopg
 
+from archaeologist.github import RateLimitError
 from archaeologist.summarize import summarize_all
 from archaeologist.sync import sync
 
@@ -19,7 +20,7 @@ def main() -> None:
     command.add_argument("--repo", default=".", help="path to the git repository")
     command.set_defaults(run=run_summarize)
 
-    command = commands.add_parser("sync", help="save the git history to the database")
+    command = commands.add_parser("sync", help="save git and GitHub history to the database")
     command.add_argument("repo", help="path to the git repository")
     command.set_defaults(run=run_sync)
 
@@ -40,11 +41,19 @@ def run_summarize(args: argparse.Namespace) -> None:
 
 def run_sync(args: argparse.Namespace) -> None:
     try:
-        added, known = sync(args.repo)
-    except ValueError as error:
+        sync(args.repo)
+    except (ValueError, RuntimeError) as error:
         sys.exit(str(error))
     except psycopg.OperationalError as error:
         sys.exit(f"The database is unavailable: {error}")
     except psycopg.errors.UndefinedTable:
         sys.exit("The database has no tables. Create them: alembic upgrade head")
-    print(f"Commits added: {added}, already saved: {known}")
+    except RateLimitError as error:
+        sys.exit(
+            f"The request limit is used up. {error}. Saved data is kept, run sync again later."
+        )
+    except httpx2.HTTPStatusError as error:
+        hint = ". Check GITHUB_TOKEN" if error.response.status_code == 401 else ""
+        sys.exit(f"GitHub refused the request with status {error.response.status_code}{hint}")
+    except httpx2.TransportError as error:
+        sys.exit(f"GitHub is unavailable: {error}")

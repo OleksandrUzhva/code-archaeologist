@@ -1,4 +1,4 @@
-"""Fixtures shared by the tests that need a database."""
+"""Fixtures shared by the tests."""
 
 import os
 from collections.abc import Iterator
@@ -12,6 +12,12 @@ from alembic.config import Config
 from psycopg import sql
 
 from archaeologist import db
+
+
+@pytest.fixture(autouse=True)
+def no_github_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests must not call the real GitHub, even if the token is set in .env."""
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
 
 
 @pytest.fixture

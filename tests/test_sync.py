@@ -2,10 +2,11 @@ import os
 import subprocess
 from pathlib import Path
 
+import httpx2
 import psycopg
 import pytest
 
-from archaeologist import cli, sync
+from archaeologist import cli, github, sync
 from archaeologist.git_history import Commit, FileChange, read_history, repository_name
 
 
@@ -159,15 +160,18 @@ def count(conn: psycopg.Connection, table: str) -> int:
 
 
 def test_second_sync_adds_only_new_commits(
-    repo: Path, migrated_database: psycopg.Connection
+    repo: Path, migrated_database: psycopg.Connection, capsys: pytest.CaptureFixture[str]
 ) -> None:
     conn = migrated_database
-    assert sync.sync(str(repo)) == (1, 0)
-    assert sync.sync(str(repo)) == (0, 1)
+    sync.sync(str(repo))
+    assert "Commits added: 1, already saved: 0" in capsys.readouterr().out
+    sync.sync(str(repo))
+    assert "Commits added: 0, already saved: 1" in capsys.readouterr().out
 
     (repo / "new.py").write_text("x = 1\n")
     commit_all(repo, "Add new file")
-    assert sync.sync(str(repo)) == (1, 1)
+    sync.sync(str(repo))
+    assert "Commits added: 1, already saved: 1" in capsys.readouterr().out
 
     assert count(conn, "repositories") == 1
     assert count(conn, "commits") == 2
@@ -192,15 +196,25 @@ def test_commit_is_not_saved_without_its_files(
     assert count(conn, "files_changed") == 1
 
 
-def test_sync_command_prints_the_result(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_github_is_used_only_with_a_token(
+    monkeypatch: pytest.MonkeyPatch,
+    repo: Path,
+    migrated_database: psycopg.Connection,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr("sys.argv", ["archaeologist", "sync", "/code"])
-    monkeypatch.setattr(cli, "sync", lambda repo: (3, 2))
+    calls = []
+    monkeypatch.setattr(
+        sync, "sync_github", lambda conn, client, *args: calls.append(args) or {"issues": 5}
+    )
 
-    cli.main()
+    sync.sync(str(repo))
+    assert calls == []
+    assert "GITHUB_TOKEN is not set" in capsys.readouterr().out
 
-    assert capsys.readouterr().out == "Commits added: 3, already saved: 2\n"
+    monkeypatch.setenv("GITHUB_TOKEN", "secret")
+    sync.sync(str(repo))
+    assert calls == [(1, "example/shop")]
+    assert "GitHub issues: 5" in capsys.readouterr().out
 
 
 def test_sync_command_explains_missing_tables(
@@ -209,4 +223,30 @@ def test_sync_command_explains_missing_tables(
     monkeypatch.setattr("sys.argv", ["archaeologist", "sync", str(repo)])
 
     with pytest.raises(SystemExit, match="alembic upgrade head"):
+        cli.main()
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (github.RateLimitError("Ready at 12:00"), "limit is used up. Ready at 12:00. Saved data"),
+        (httpx2.ConnectError("refused"), "GitHub is unavailable: refused"),
+        (
+            httpx2.HTTPStatusError(
+                "long text", request=httpx2.Request("GET", "/"), response=httpx2.Response(401)
+            ),
+            "status 401. Check GITHUB_TOKEN",
+        ),
+    ],
+)
+def test_sync_command_explains_github_failures(
+    monkeypatch: pytest.MonkeyPatch, error: Exception, message: str
+) -> None:
+    def fail(repo: str) -> None:
+        raise error
+
+    monkeypatch.setattr("sys.argv", ["archaeologist", "sync", "/code"])
+    monkeypatch.setattr(cli, "sync", fail)
+
+    with pytest.raises(SystemExit, match=message):
         cli.main()

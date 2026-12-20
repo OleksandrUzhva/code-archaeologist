@@ -44,15 +44,17 @@ Run the tests:
 uv run --env-file .env pytest
 ```
 
-### Save git history
+### Save git and GitHub history
 
-Clone a GitHub repository and save the history of its current branch to the database:
+Clone a GitHub repository, then save the history of its current branch, its pull requests, issues, comments and reviews to the database:
 
 ```bash
 uv run --env-file .env archaeologist sync path/to/repository
 ```
 
-A second run adds only new commits. Pull requests and issues are not loaded yet.
+GitHub data needs a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with read-only access to public repositories in `GITHUB_TOKEN` in `.env`. Without it only the git history is saved.
+
+The command can be repeated safely: it adds new data, updates changed data and creates no duplicates. For now every run reads everything again, about 4 minutes for Flask.
 
 ### Summarize commits
 

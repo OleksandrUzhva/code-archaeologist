@@ -36,13 +36,23 @@ Create the tables, or update them after a new version:
 uv run --env-file .env alembic upgrade head
 ```
 
-The tables are described in [docs/schema.md](docs/schema.md). Nothing fills them yet.
+The tables are described in [docs/schema.md](docs/schema.md).
 
 Run the tests:
 
 ```bash
 uv run --env-file .env pytest
 ```
+
+### Save git history
+
+Clone a GitHub repository and save the history of its current branch to the database:
+
+```bash
+uv run --env-file .env archaeologist sync path/to/repository
+```
+
+A second run adds only new commits. Pull requests and issues are not loaded yet.
 
 ### Summarize commits
 

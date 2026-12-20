@@ -1,0 +1,212 @@
+import os
+import subprocess
+from pathlib import Path
+
+import psycopg
+import pytest
+
+from archaeologist import cli, sync
+from archaeologist.git_history import Commit, FileChange, read_history, repository_name
+
+
+def git(repo: Path, *args: str) -> None:
+    """Run git without the personal settings of whoever runs the tests."""
+    settings = {
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_AUTHOR_NAME": "Anna",
+        "GIT_AUTHOR_EMAIL": "anna@example.com",
+        "GIT_AUTHOR_DATE": "2026-02-27T10:00:00+02:00",
+        "GIT_COMMITTER_NAME": "Ivan",
+        "GIT_COMMITTER_EMAIL": "ivan@example.com",
+        "GIT_COMMITTER_DATE": "2026-03-02T12:00:00+00:00",
+    }
+    subprocess.run(["git", "-C", repo, *args], check=True, env=os.environ | settings)
+
+
+def commit_all(repo: Path, message: str) -> None:
+    git(repo, "add", "--all")
+    git(repo, "commit", "--quiet", "-m", message)
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    """Create a repository with one commit."""
+    git(tmp_path, "init", "--quiet", "--initial-branch=main")
+    git(tmp_path, "remote", "add", "origin", "https://github.com/example/shop.git")
+    (tmp_path / "app.py").write_text("print('hi')\n")
+    commit_all(tmp_path, "Add app\n\nIt says hi. See #46")
+    return tmp_path
+
+
+def newest(repo: Path) -> Commit:
+    return next(read_history(str(repo)))
+
+
+def test_commit_has_author_dates_message_and_diff(repo: Path) -> None:
+    [commit] = read_history(str(repo))
+
+    assert len(commit.sha) == 40
+    assert commit.author == "Anna"
+    assert commit.authored_at.isoformat() == "2026-02-27T10:00:00+02:00"
+    assert commit.committed_at.isoformat() == "2026-03-02T12:00:00+00:00"
+    assert commit.message == "Add app\n\nIt says hi. See #46"
+    [file] = commit.files
+    assert (file.path, file.added, file.deleted) == ("app.py", 1, 0)
+    assert file.diff.startswith("diff --git a/app.py b/app.py\n")
+    assert file.diff.endswith("+print('hi')\n")
+
+
+def test_history_starts_with_the_newest_commit(repo: Path) -> None:
+    (repo / "app.py").write_text("print('bye')\n")
+    commit_all(repo, "Say bye")
+
+    assert [c.message.splitlines()[0] for c in read_history(str(repo))] == ["Say bye", "Add app"]
+
+
+def test_every_file_gets_its_own_diff(repo: Path) -> None:
+    (repo / "app.py").write_text("one\ntwo\n")
+    (repo / "имя файла.txt").write_text("text\n")
+    commit_all(repo, "Change two files")
+
+    files = {file.path: file for file in newest(repo).files}
+
+    assert files.keys() == {"app.py", "имя файла.txt"}
+    assert (files["app.py"].added, files["app.py"].deleted) == (2, 1)
+    assert "+two" in files["app.py"].diff
+    assert "+text" in files["имя файла.txt"].diff
+    assert "+text" not in files["app.py"].diff
+
+
+def test_text_that_looks_like_git_output_does_not_break_parsing(repo: Path) -> None:
+    (repo / "notes.txt").write_text("diff --git a/x b/x\n\n1\t2\tfake.py\n")
+    commit_all(repo, "Add notes\n\ndiff --git a/y b/y\n3\t4\tfake.py")
+
+    commit = newest(repo)
+
+    assert commit.message.endswith("diff --git a/y b/y\n3\t4\tfake.py")
+    assert [file.path for file in commit.files] == ["notes.txt"]
+
+
+def test_binary_file_has_no_lines_and_no_diff(repo: Path) -> None:
+    (repo / "logo.png").write_bytes(b"\x89PNG\0\0")
+    commit_all(repo, "Add logo")
+
+    assert newest(repo).files == [FileChange(path="logo.png", added=None, deleted=None, diff=None)]
+
+
+def test_renamed_file_is_deleted_and_added(repo: Path) -> None:
+    git(repo, "mv", "app.py", "main.py")
+    commit_all(repo, "Rename app")
+
+    files = [(file.path, file.added, file.deleted) for file in newest(repo).files]
+
+    assert files == [("app.py", 0, 1), ("main.py", 1, 0)]
+
+
+def test_file_replaced_by_link_is_one_change(repo: Path) -> None:
+    (repo / "app.py").unlink()
+    (repo / "app.py").symlink_to("other.py")
+    commit_all(repo, "Replace file with link")
+
+    [file] = newest(repo).files
+
+    assert "deleted file mode" in file.diff
+    assert "new file mode" in file.diff
+
+
+def test_merge_has_no_files(repo: Path) -> None:
+    git(repo, "switch", "--quiet", "-c", "feature")
+    (repo / "feature.py").write_text("x = 1\n")
+    commit_all(repo, "Add feature")
+    git(repo, "switch", "--quiet", "main")
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "Merge feature", "feature")
+
+    commits = {commit.message.splitlines()[0]: commit for commit in read_history(str(repo))}
+
+    assert commits["Merge feature"].files == []
+    assert [file.path for file in commits["Add feature"].files] == ["feature.py"]
+
+
+def test_folder_without_repository_gives_clear_error(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="Git cannot read the history: .*not a git repository"):
+        list(read_history(str(tmp_path)))
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/example/my.shop.git",
+        "https://github.com/example/my.shop",
+        "git@github.com:example/my.shop.git",
+    ],
+)
+def test_repository_name_comes_from_origin(repo: Path, url: str) -> None:
+    git(repo, "remote", "set-url", "origin", url)
+
+    assert repository_name(str(repo)) == "example/my.shop"
+
+
+def test_origin_outside_github_is_rejected(repo: Path) -> None:
+    git(repo, "remote", "set-url", "origin", "https://example.com/example/shop.git")
+
+    with pytest.raises(ValueError, match="not a GitHub repository"):
+        repository_name(str(repo))
+
+
+def count(conn: psycopg.Connection, table: str) -> int:
+    return conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+
+
+def test_second_sync_adds_only_new_commits(
+    repo: Path, migrated_database: psycopg.Connection
+) -> None:
+    conn = migrated_database
+    assert sync.sync(str(repo)) == (1, 0)
+    assert sync.sync(str(repo)) == (0, 1)
+
+    (repo / "new.py").write_text("x = 1\n")
+    commit_all(repo, "Add new file")
+    assert sync.sync(str(repo)) == (1, 1)
+
+    assert count(conn, "repositories") == 1
+    assert count(conn, "commits") == 2
+    rows = conn.execute("SELECT path, added, deleted FROM files_changed ORDER BY path").fetchall()
+    assert rows == [("app.py", 1, 0), ("new.py", 1, 0)]
+
+
+def test_commit_is_not_saved_without_its_files(
+    repo: Path, migrated_database: psycopg.Connection
+) -> None:
+    conn = migrated_database
+    conn.autocommit = True
+    repo_id = sync.get_repo_id(conn, "example/shop")
+    commit = newest(repo)
+    broken = commit.model_copy(update={"files": commit.files * 2})  # the same file twice
+
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        sync.save_commit(conn, repo_id, broken)
+    assert count(conn, "commits") == 0
+
+    assert sync.save_commit(conn, repo_id, commit)
+    assert count(conn, "files_changed") == 1
+
+
+def test_sync_command_prints_the_result(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("sys.argv", ["archaeologist", "sync", "/code"])
+    monkeypatch.setattr(cli, "sync", lambda repo: (3, 2))
+
+    cli.main()
+
+    assert capsys.readouterr().out == "Commits added: 3, already saved: 2\n"
+
+
+def test_sync_command_explains_missing_tables(
+    monkeypatch: pytest.MonkeyPatch, repo: Path, empty_database: None
+) -> None:
+    monkeypatch.setattr("sys.argv", ["archaeologist", "sync", str(repo)])
+
+    with pytest.raises(SystemExit, match="alembic upgrade head"):
+        cli.main()

@@ -1,48 +1,21 @@
-"""The migrations run in a temporary database, so the real data is never touched."""
-
-import os
 from collections.abc import Iterator
-from pathlib import Path
-from uuid import uuid4
 
 import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
-from psycopg import sql
 
 from archaeologist import db
 
-no_database = "POSTGRES_HOST" not in os.environ and "CI" not in os.environ
-pytestmark = pytest.mark.skipif(no_database, reason="needs a running database")
-
-CONFIG = Config(toml_file=Path(__file__).parent.parent / "pyproject.toml")
 TABLES = {"repositories", "commits", "files_changed", "pull_requests", "issues", "comments"}
 
 
 @pytest.fixture
-def empty_database(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Create a database for one test, make the code use it, and delete it afterwards."""
-    name = f"test_{uuid4().hex}"
-    with db.connect() as admin:
-        admin.autocommit = True  # PostgreSQL cannot create a database inside a transaction
-        admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
-        try:
-            with monkeypatch.context() as patch:
-                patch.setenv("POSTGRES_DB", name)
-                yield
-        finally:
-            admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
-
-
-@pytest.fixture
-def conn(empty_database: None) -> Iterator[psycopg.Connection]:
-    """Connect to a migrated database with one repository (id 1) and one commit (abc)."""
-    command.upgrade(CONFIG, "head")
-    with db.connect() as connection:
-        connection.execute("INSERT INTO repositories (name) VALUES ('pallets/flask')")
-        add_commit(connection, repo_id=1)
-        yield connection
+def conn(migrated_database: psycopg.Connection) -> Iterator[psycopg.Connection]:
+    """Add one repository (id 1) and one commit (abc)."""
+    migrated_database.execute("INSERT INTO repositories (name) VALUES ('pallets/flask')")
+    add_commit(migrated_database, repo_id=1)
+    yield migrated_database
 
 
 def table_names() -> set[str]:
@@ -81,18 +54,20 @@ def add_comment(connection: psycopg.Connection, kind: str) -> None:
     )
 
 
-def test_upgrade_creates_tables_and_downgrade_removes_them(empty_database: None) -> None:
-    command.upgrade(CONFIG, "head")
+def test_upgrade_creates_tables_and_downgrade_removes_them(
+    empty_database: None, alembic_config: Config
+) -> None:
+    command.upgrade(alembic_config, "head")
     assert table_names() == TABLES | {"alembic_version"}
 
-    command.downgrade(CONFIG, "base")
+    command.downgrade(alembic_config, "base")
     assert table_names() == {"alembic_version"}
 
 
-def test_second_upgrade_keeps_the_data(conn: psycopg.Connection) -> None:
+def test_second_upgrade_keeps_the_data(conn: psycopg.Connection, alembic_config: Config) -> None:
     conn.commit()
 
-    command.upgrade(CONFIG, "head")
+    command.upgrade(alembic_config, "head")
 
     assert conn.execute("SELECT sha FROM commits").fetchall() == [("abc",)]
 

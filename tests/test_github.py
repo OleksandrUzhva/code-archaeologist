@@ -76,6 +76,7 @@ def make_pull(number: int, *review_ids: int, has_more: bool = False) -> dict:
     return {
         "number": number,
         "reviews": {"pageInfo": {"hasNextPage": has_more}, "nodes": reviews},
+        "commits": {"pageInfo": {"hasNextPage": False}, "nodes": [{"commit": {"oid": "abc"}}]},
     }
 
 
@@ -293,6 +294,7 @@ def test_everything_is_saved_once_after_two_runs(conn: psycopg.Connection) -> No
             "review comments": 1,
             "issues and pull requests missing from the list": 0,
             "skipped comments": 0,
+            "commits in pull requests": 0,
         }
 
     rows = conn.execute("SELECT kind, id, number FROM comments ORDER BY kind").fetchall()

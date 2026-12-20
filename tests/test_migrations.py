@@ -7,7 +7,15 @@ from alembic.config import Config
 
 from archaeologist import db
 
-TABLES = {"repositories", "commits", "files_changed", "pull_requests", "issues", "comments"}
+TABLES = {
+    "repositories",
+    "commits",
+    "files_changed",
+    "pull_requests",
+    "issues",
+    "comments",
+    "links",
+}
 
 
 @pytest.fixture

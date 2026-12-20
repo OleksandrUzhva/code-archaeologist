@@ -7,6 +7,7 @@ import psycopg
 
 from archaeologist import db, github
 from archaeologist.git_history import Commit, read_history, repository_name
+from archaeologist.links import save_text_links
 from archaeologist.sync_github import sync_github
 
 
@@ -21,13 +22,16 @@ def sync(repo: str) -> None:
         print(f"Commits added: {added}, already saved: {known}")
 
         token = os.environ.get("GITHUB_TOKEN")
-        if not token:
+        if token:
+            with github.create_client(token) as client:
+                counts = sync_github(conn, client, repo_id, name)
+            for what, count in counts.items():
+                print(f"GitHub {what}: {count}")
+        else:
             print("GitHub data is not loaded: GITHUB_TOKEN is not set")
-            return
-        with github.create_client(token) as client:
-            counts = sync_github(conn, client, repo_id, name)
-        for what, count in counts.items():
-            print(f"GitHub {what}: {count}")
+
+        links = save_text_links(conn, repo_id, name)
+        print(f"Links found in texts: {links['mentions']} mentions, {links['closes']} closes")
 
 
 def get_repo_id(conn: psycopg.Connection, name: str) -> int:

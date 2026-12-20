@@ -10,6 +10,10 @@ erDiagram
     repositories ||--o{ pull_requests : has
     repositories ||--o{ issues : has
     repositories ||--o{ comments : has
+    repositories ||--o{ links : has
+    commits |o..o{ links : "by hash"
+    pull_requests |o..o{ links : "by number"
+    issues |o..o{ links : "by number"
     commits ||--o{ files_changed : changes
     pull_requests |o..o{ comments : "by number"
     issues |o..o{ comments : "by number"
@@ -63,6 +67,13 @@ erDiagram
         text body
         timestamptz created_at
     }
+    links {
+        bigint repo_id PK, FK
+        text source_kind PK
+        text source_id PK
+        text kind PK
+        integer target_number PK
+    }
 ```
 
 `PK` is a primary key, `FK` is a foreign key, `UK` is a unique value. Several `PK` columns in one table form one composite key. Dotted lines are relations that the database does not enforce.
@@ -77,6 +88,7 @@ erDiagram
 | `pull_requests` | a pull request | `repo_id`, `number` | `repo_id` → `repositories` |
 | `issues` | an issue | `repo_id`, `number` | `repo_id` → `repositories` |
 | `comments` | a comment or a review | `kind`, `id` | `repo_id` → `repositories` |
+| `links` | a link to a pull request or an issue | all columns | `repo_id` → `repositories` |
 
 ## Notes
 
@@ -91,6 +103,18 @@ erDiagram
 - **A renamed file is two rows:** the old path is deleted and the new one is added.
 - **Empty values.** `added`, `deleted` and `diff` are empty for binary files, `merged_at` for pull requests that were not merged, `closed_at` for open issues, `body` when there is no text, and `author` in GitHub data when the account was deleted.
 
-## Planned
+## Links
 
-A `links` table will connect commits, pull requests and issues through references such as `#123` and `fixes #45`.
+`links` connects commits and pull requests to other pull requests and issues. One row is one link from a source to a number:
+
+| Column | Values |
+|---|---|
+| `source_kind` | `commit` or `pull_request` |
+| `source_id` | the hash of the commit or the number of the pull request |
+| `kind` | `mentions`, `closes` or `part_of` |
+| `target_number` | the number of a pull request or an issue |
+
+- **`mentions` and `closes` come from texts:** commit messages, titles and descriptions of pull requests. `closes` means that the number follows a word such as `fixes` or `closes`. These links are rebuilt on every run, so a link disappears when the text was edited.
+- **`part_of` comes from GitHub:** the commit belongs to the pull request, even if its message has no number. Squashed commits are not stored, because they are not in the history of the branch.
+- **References to other repositories are ignored**, and so are numbers that do not exist in this one. A color such as `#333` can still be taken for an issue with the same number.
+- **The database does not check sources and targets**, because they can be in different tables. The loader saves only links between known items.

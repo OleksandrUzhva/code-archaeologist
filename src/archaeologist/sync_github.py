@@ -6,6 +6,7 @@ import httpx2
 import psycopg
 
 from archaeologist import github
+from archaeologist.links import known_numbers, save_pull_commits
 
 # Unlike a commit, these can change on GitHub, so a known row is updated and not skipped.
 SAVE_ISSUE = """
@@ -52,6 +53,7 @@ def sync_github(
         known_numbers(conn, repo_id) - listed
     )
     counts["skipped comments"] = skipped_total
+    counts["commits in pull requests"] = save_pull_commits(conn, client, repo_id, name)
     return counts
 
 
@@ -144,15 +146,6 @@ def save_page(conn: psycopg.Connection, command: str, rows: list[dict]) -> None:
     """Save all rows or none. Saved pages stay even if a later page fails."""
     with conn.transaction(), conn.cursor() as cursor:
         cursor.executemany(command, rows)
-
-
-def known_numbers(conn: psycopg.Connection, repo_id: int) -> set[int]:
-    rows = conn.execute(
-        "SELECT number FROM issues WHERE repo_id = %(id)s"
-        " UNION SELECT number FROM pull_requests WHERE repo_id = %(id)s",
-        {"id": repo_id},
-    )
-    return {number for (number,) in rows}
 
 
 def has_text(item: dict) -> bool:

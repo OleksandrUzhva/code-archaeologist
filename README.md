@@ -54,7 +54,9 @@ uv run --env-file .env archaeologist sync path/to/repository
 
 GitHub data needs a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with read-only access to public repositories in `GITHUB_TOKEN` in `.env`. Without it only the git history is saved.
 
-The command can be repeated safely: it adds new data, updates changed data and creates no duplicates. For now every run reads everything again, about 4 minutes for Flask.
+The command can be repeated safely: it adds new data, updates changed data and creates no duplicates. For now every run reads everything again, about 6 minutes for Flask.
+
+It also finds links such as `#123` and `fixes #45`, so a commit leads to its pull request and the issue behind it.
 
 ### Summarize commits
 

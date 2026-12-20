@@ -11,24 +11,25 @@ API_URL = "https://api.github.com"
 API_VERSION = "2026-03-10"
 PAGE_SIZE = 100  # the most that GitHub allows
 
-# One request returns the reviews of a hundred pull requests.
+# One request returns the details of a hundred pull requests.
 # REST would need a separate request for every pull request.
-REVIEWS_QUERY = """
+PULLS_QUERY = """
 query($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
     pullRequests(first: 100, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) {
       pageInfo { hasNextPage endCursor }
-      nodes {
-        number
-        reviews(first: 50) {
-          pageInfo { hasNextPage }
-          nodes { fullDatabaseId author { login } body submittedAt }
-        }
-      }
+      nodes { number DETAILS }
     }
   }
 }
 """
+REVIEWS = """
+reviews(first: 50) {
+  pageInfo { hasNextPage }
+  nodes { fullDatabaseId author { login } body submittedAt }
+}
+"""
+COMMITS = "commits(first: 50) { pageInfo { hasNextPage } nodes { commit { oid } } }"
 
 
 class RateLimitError(Exception):
@@ -130,39 +131,62 @@ def read_comments(client: httpx2.Client, name: str, kind: str) -> Iterator[list[
     return read_pages(client, f"/repos/{name}/{section}/comments", sort="created", direction="asc")
 
 
-def read_reviews(client: httpx2.Client, name: str) -> Iterator[list[dict]]:
-    """Yield reviews in the same form as comments from REST, with the number added."""
+def read_pulls(client: httpx2.Client, name: str, details: str) -> Iterator[list[dict]]:
+    """Yield pages of pull requests with the requested details."""
     owner, repository = name.split("/")
+    query = PULLS_QUERY.replace("DETAILS", details)
     after = None
     while True:
         variables = {"owner": owner, "name": repository, "after": after}
-        pulls = send_query(client, REVIEWS_QUERY, variables)["repository"]["pullRequests"]
-        page = []
-        for pull in pulls["nodes"]:
-            page += read_pull_reviews(client, name, pull)
-        yield page
+        pulls = send_query(client, query, variables)["repository"]["pullRequests"]
+        yield pulls["nodes"]
         if not pulls["pageInfo"]["hasNextPage"]:
             return
         after = pulls["pageInfo"]["endCursor"]
 
 
-def read_pull_reviews(client: httpx2.Client, name: str, pull: dict) -> list[dict]:
-    """Return the reviews of one pull request from the answer to REVIEWS_QUERY."""
-    number, reviews = pull["number"], pull["reviews"]
-    if reviews["pageInfo"]["hasNextPage"]:
-        # More than 50 reviews are rare, so a separate request for them is fine.
-        pages = read_pages(client, f"/repos/{name}/pulls/{number}/reviews")
-        return [{**review, "number": number} for page in pages for review in page]
-    return [
-        {
-            "id": int(review["fullDatabaseId"]),
-            "number": number,
-            "user": review["author"],
-            "body": review["body"],
-            "submitted_at": review["submittedAt"],
-        }
-        for review in reviews["nodes"]
-    ]
+def read_reviews(client: httpx2.Client, name: str) -> Iterator[list[dict]]:
+    """Yield reviews in the same form as comments from REST, with the number added."""
+    for pulls in read_pulls(client, name, REVIEWS):
+        page = []
+        for pull in pulls:
+            number, reviews = pull["number"], pull["reviews"]
+            if reviews["pageInfo"]["hasNextPage"]:
+                # More than 50 reviews are rare, so a separate request for them is fine.
+                items = read_all(client, f"/repos/{name}/pulls/{number}/reviews")
+                page += [{**review, "number": number} for review in items]
+                continue
+            page += [
+                {
+                    "id": int(review["fullDatabaseId"]),
+                    "number": number,
+                    "user": review["author"],
+                    "body": review["body"],
+                    "submitted_at": review["submittedAt"],
+                }
+                for review in reviews["nodes"]
+            ]
+        yield page
+
+
+def read_pull_commits(client: httpx2.Client, name: str) -> Iterator[list[dict]]:
+    """Yield the hashes of commits with the number of their pull request."""
+    for pulls in read_pulls(client, name, COMMITS):
+        page = []
+        for pull in pulls:
+            number, commits = pull["number"], pull["commits"]
+            if commits["pageInfo"]["hasNextPage"]:
+                items = read_all(client, f"/repos/{name}/pulls/{number}/commits")
+                shas = [item["sha"] for item in items]
+            else:
+                shas = [node["commit"]["oid"] for node in commits["nodes"]]
+            page += [{"sha": sha, "number": number} for sha in shas]
+        yield page
+
+
+def read_all(client: httpx2.Client, path: str) -> list[dict]:
+    """Return the items of all pages as one list."""
+    return [item for page in read_pages(client, path) for item in page]
 
 
 def send_query(client: httpx2.Client, query: str, variables: dict) -> dict:

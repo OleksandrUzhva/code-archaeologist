@@ -17,7 +17,8 @@ services:
         condition: service_healthy
 
   db:
-    image: postgres:18
+    # PostgreSQL 18 with the pgvector extension, which stores and compares embeddings.
+    image: pgvector/pgvector:1.0.0-pg18-trixie
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set it in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}

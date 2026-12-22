@@ -8,6 +8,7 @@ import psycopg
 
 from archaeologist.github import RateLimitError
 from archaeologist.index import index
+from archaeologist.search import search
 from archaeologist.summarize import summarize_all
 from archaeologist.sync import sync
 
@@ -31,8 +32,17 @@ def main() -> None:
     command = commands.add_parser("index", help="calculate embeddings for search by meaning")
     command.set_defaults(run=run_index)
 
+    command = commands.add_parser("search", help="find commits and pull requests by meaning")
+    command.add_argument("question", help="question in any language, in quotes")
+    command.set_defaults(run=run_search)
+
     args = parser.parse_args()
-    args.run(args)
+    try:
+        args.run(args)
+    except psycopg.OperationalError as error:
+        sys.exit(f"The database is unavailable: {error}")
+    except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn):
+        sys.exit("The database tables are missing or outdated. Run: alembic upgrade head")
 
 
 def run_summarize(args: argparse.Namespace) -> None:
@@ -51,10 +61,6 @@ def run_sync(args: argparse.Namespace) -> None:
         sync(args.repo, args.full)
     except (ValueError, RuntimeError) as error:
         sys.exit(str(error))
-    except psycopg.OperationalError as error:
-        sys.exit(f"The database is unavailable: {error}")
-    except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn):
-        sys.exit("The database tables are missing or outdated. Run: alembic upgrade head")
     except RateLimitError as error:
         sys.exit(
             f"The request limit is used up. {error}. Saved data is kept, run sync again later."
@@ -69,11 +75,19 @@ def run_sync(args: argparse.Namespace) -> None:
 def run_index(args: argparse.Namespace) -> None:
     try:
         index()
-    except psycopg.OperationalError as error:
-        sys.exit(f"The database is unavailable: {error}")
-    except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn):
-        sys.exit("The database tables are missing or outdated. Run: alembic upgrade head")
     except httpx2.HTTPError as error:
         sys.exit(
             f"The embedding model is unavailable: {error}. Saved data is kept, run index again."
         )
+
+
+def run_search(args: argparse.Namespace) -> None:
+    try:
+        results = search(args.question)
+    except httpx2.HTTPError as error:
+        sys.exit(f"The embedding model is unavailable: {error}")
+    if not results:
+        sys.exit("There is nothing to search in. Run: archaeologist index")
+    for number, result in enumerate(results, start=1):
+        print(f"{number:2}. {result.distance:.2f}  {result.date:%Y-%m-%d}  {result.title}")
+        print(f"    {result.url}")

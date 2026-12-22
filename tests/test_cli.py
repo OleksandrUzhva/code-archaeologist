@@ -1,7 +1,11 @@
+from datetime import datetime
+
 import httpx2
+import psycopg
 import pytest
 
 from archaeologist import cli
+from archaeologist.search import Result
 
 
 def run(monkeypatch, *args):
@@ -47,3 +51,41 @@ def test_index_explains_that_the_model_is_unavailable(monkeypatch):
 
     with pytest.raises(SystemExit, match="embedding model is unavailable: refused.*run index"):
         run(monkeypatch, "index")
+
+
+def test_search_prints_results_with_links(monkeypatch, capsys):
+    result = Result(
+        "commit", "pallets/flask", "abc", datetime(2020, 5, 1), "Remove cache\n\nWhy", 0.274
+    )
+    monkeypatch.setattr(cli, "search", lambda question: [result])
+
+    run(monkeypatch, "search", "почему убрали кэш?")
+
+    assert capsys.readouterr().out == (
+        " 1. 0.27  2020-05-01  Remove cache\n    https://github.com/pallets/flask/commit/abc\n"
+    )
+
+
+def test_search_without_embeddings_suggests_to_run_index(monkeypatch):
+    monkeypatch.setattr(cli, "search", lambda question: [])
+
+    with pytest.raises(SystemExit, match="Run: archaeologist index"):
+        run(monkeypatch, "search", "why?")
+
+
+@pytest.mark.parametrize("name, args", [("sync", ["."]), ("index", []), ("search", ["why?"])])
+@pytest.mark.parametrize(
+    "error, message",
+    [
+        (psycopg.OperationalError("refused"), "The database is unavailable: refused"),
+        (psycopg.errors.UndefinedColumn("no column"), "Run: alembic upgrade head"),
+    ],
+)
+def test_database_errors_give_clear_messages(monkeypatch, name, args, error, message):
+    def fail(*_):
+        raise error
+
+    monkeypatch.setattr(cli, name, fail)
+
+    with pytest.raises(SystemExit, match=message):
+        run(monkeypatch, name, *args)

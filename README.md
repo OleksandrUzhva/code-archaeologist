@@ -6,7 +6,7 @@ Answers the question "why was this code written this way?"
 
 Point it at a file and a line, and it reconstructs the decision from commits, pull requests, issues and discussions, then explains it with links to the sources.
 
-> **Status: early development.** Two parts work: collecting git and GitHub history into PostgreSQL, and summaries of single commits with a local model. The other features below are planned, not yet available.
+> **Status: early development.** Three parts work: collecting git and GitHub history into PostgreSQL, search by meaning over commits and pull requests, and summaries of single commits with a local model. The other features below are planned, not yet available.
 
 ## How it will work
 
@@ -60,7 +60,7 @@ It also finds links such as `#123` and `fixes #45`, so a commit leads to its pul
 
 ### Calculate embeddings
 
-Embeddings are lists of numbers that represent the meaning of a text. They are the basis for the planned semantic search. Requires [Ollama](https://ollama.com) running locally with the `qwen3-embedding:0.6b` model:
+Embeddings are lists of numbers that represent the meaning of a text. They make it possible to search by meaning. Requires [Ollama](https://ollama.com) running locally with the `qwen3-embedding:0.6b` model:
 
 ```bash
 ollama pull qwen3-embedding:0.6b
@@ -68,6 +68,16 @@ uv run --env-file .env archaeologist index
 ```
 
 The command processes the saved commits and pull requests. It can be repeated or interrupted safely: only new and changed texts are calculated. Only the first 8000 characters of a text are used.
+
+### Search by meaning
+
+After the embeddings are calculated, ask a question in quotes. It can be in another language than the commits:
+
+```bash
+uv run --env-file .env archaeologist search "Why was support for old Python versions dropped?"
+```
+
+The command prints the 10 closest commits and pull requests with links. The number before the date is the distance: the smaller, the closer. The search looks only at commit messages and at titles and descriptions of pull requests. Comments are not searched yet, and an exact match, such as a function name, does not always come first.
 
 ### Summarize commits
 
@@ -86,7 +96,7 @@ For every commit it prints the type of change, what changed, the reason, the con
 - [x] PostgreSQL, API skeleton, tests and CI
 - [x] Structured commit summaries with an LLM
 - [x] Git and GitHub data sync
-- [ ] Semantic search over commits and PRs
+- [x] Semantic search over commits and PRs
 - [ ] Answers with citations: code chunking, hybrid search, reranking
 - [ ] Quality evaluation: retrieval and answer metrics
 - [ ] Investigation agent with tools

@@ -1,7 +1,7 @@
 """Find commits and pull requests that are close to a question in meaning."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, date, datetime, time, timedelta
 
 import psycopg
 
@@ -10,6 +10,9 @@ from archaeologist.embed import MODEL, embed_question
 
 LIMIT = 10
 
+# The filters work before the sorting, so all the results come from the matching records.
+# A filter that is not set is NULL and lets everything through.
+#
 # <=> is a distance: the smaller it is, the closer the meaning.
 # Embeddings of another model are skipped, their numbers mean something else.
 FIND_CLOSEST = """
@@ -17,14 +20,43 @@ FIND_CLOSEST = """
            c.embedding <=> %(question)s::vector AS distance
     FROM commits c JOIN repositories r ON r.id = c.repo_id
     WHERE c.embedding_model = %(model)s
+      AND (%(author)s::text IS NULL OR strpos(lower(c.author), lower(%(author)s)) > 0)
+      AND (%(start)s::timestamptz IS NULL OR c.authored_at >= %(start)s)
+      AND (%(end)s::timestamptz IS NULL OR c.authored_at < %(end)s)
+      AND (%(file)s::text IS NULL OR EXISTS (
+          SELECT FROM files_changed f
+          WHERE f.repo_id = c.repo_id AND f.commit_sha = c.sha
+            AND (f.path = %(file)s OR starts_with(reverse(f.path), reverse('/' || %(file)s)))
+      ))
     UNION ALL
     SELECT 'pull request', r.name, p.number::text, p.created_at, p.title,
            p.embedding <=> %(question)s::vector AS distance
     FROM pull_requests p JOIN repositories r ON r.id = p.repo_id
     WHERE p.embedding_model = %(model)s
+      AND (%(author)s::text IS NULL OR strpos(lower(p.author), lower(%(author)s)) > 0)
+      AND (%(start)s::timestamptz IS NULL OR p.created_at >= %(start)s)
+      AND (%(end)s::timestamptz IS NULL OR p.created_at < %(end)s)
+      -- The files of a pull request are the files of its commits.
+      AND (%(file)s::text IS NULL OR EXISTS (
+          SELECT FROM links l
+          JOIN files_changed f ON f.repo_id = l.repo_id AND f.commit_sha = l.source_id
+          WHERE l.repo_id = p.repo_id AND l.target_number = p.number
+            AND l.source_kind = 'commit' AND l.kind = 'part_of'
+            AND (f.path = %(file)s OR starts_with(reverse(f.path), reverse('/' || %(file)s)))
+      ))
     ORDER BY distance
     LIMIT %(limit)s
 """
+
+
+@dataclass
+class Filters:
+    """Exact conditions for the search. None means that the condition is not set."""
+
+    author: str | None = None
+    since: date | None = None
+    until: date | None = None
+    file: str | None = None
 
 
 @dataclass
@@ -47,13 +79,27 @@ class Result:
         return f"https://github.com/{self.repository}/{page}/{self.id}"
 
 
-def search(question: str) -> list[Result]:
+def search(question: str, filters: Filters | None = None) -> list[Result]:
     """Return the closest commits and pull requests, the best one first."""
     embedding = str(embed_question(question))
     with db.connect() as conn:
-        return find_closest(conn, embedding)
+        return find_closest(conn, embedding, filters or Filters())
 
 
-def find_closest(conn: psycopg.Connection, embedding: str) -> list[Result]:
-    rows = conn.execute(FIND_CLOSEST, {"question": embedding, "model": MODEL, "limit": LIMIT})
-    return [Result(*row) for row in rows]
+def find_closest(conn: psycopg.Connection, embedding: str, filters: Filters) -> list[Result]:
+    # The last day is included, so the end is the beginning of the next day.
+    end = filters.until + timedelta(days=1) if filters.until else None
+    values = {
+        "question": embedding,
+        "model": MODEL,
+        "limit": LIMIT,
+        "author": filters.author,
+        "start": start_of_day(filters.since),
+        "end": start_of_day(end),
+        "file": filters.file,
+    }
+    return [Result(*row) for row in conn.execute(FIND_CLOSEST, values)]
+
+
+def start_of_day(day: date | None) -> datetime | None:
+    return datetime.combine(day, time.min, UTC) if day else None

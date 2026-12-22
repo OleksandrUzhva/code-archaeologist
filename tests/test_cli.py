@@ -1,11 +1,11 @@
-from datetime import datetime
+from datetime import date, datetime
 
 import httpx2
 import psycopg
 import pytest
 
 from archaeologist import cli
-from archaeologist.search import Result
+from archaeologist.search import Filters, Result
 
 
 def run(monkeypatch, *args):
@@ -57,7 +57,7 @@ def test_search_prints_results_with_links(monkeypatch, capsys):
     result = Result(
         "commit", "pallets/flask", "abc", datetime(2020, 5, 1), "Remove cache\n\nWhy", 0.274
     )
-    monkeypatch.setattr(cli, "search", lambda question: [result])
+    monkeypatch.setattr(cli, "search", lambda question, filters: [result])
 
     run(monkeypatch, "search", "почему убрали кэш?")
 
@@ -67,7 +67,7 @@ def test_search_prints_results_with_links(monkeypatch, capsys):
 
 
 def test_search_without_embeddings_suggests_to_run_index(monkeypatch):
-    monkeypatch.setattr(cli, "search", lambda question: [])
+    monkeypatch.setattr(cli, "search", lambda question, filters: [])
 
     with pytest.raises(SystemExit, match="Run: archaeologist index"):
         run(monkeypatch, "search", "why?")
@@ -89,3 +89,21 @@ def test_database_errors_give_clear_messages(monkeypatch, name, args, error, mes
 
     with pytest.raises(SystemExit, match=message):
         run(monkeypatch, name, *args)
+
+
+def test_search_passes_the_filters(monkeypatch):
+    calls = []
+    monkeypatch.setattr(cli, "search", lambda question, filters: calls.append(filters) or [])
+    options = ["--author", "Anna", "--since", "2021-01-01", "--until", "2021-12-31"]
+
+    with pytest.raises(SystemExit, match="match the filters"):
+        run(monkeypatch, "search", "why?", *options, "--file", "app.py")
+
+    assert calls == [Filters("Anna", date(2021, 1, 1), date(2021, 12, 31), "app.py")]
+
+
+def test_wrong_date_gives_clear_message(monkeypatch, capsys):
+    with pytest.raises(SystemExit):
+        run(monkeypatch, "search", "why?", "--since", "2021")
+
+    assert "2021 is not a date like 2021-12-31" in capsys.readouterr().err

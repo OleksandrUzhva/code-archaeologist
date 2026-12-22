@@ -1,11 +1,13 @@
 """Check that the search returns the closest commits and pull requests."""
 
 from collections.abc import Iterator
+from datetime import date
 
 import psycopg
 import pytest
 
 from archaeologist import embed, search
+from archaeologist.search import Filters
 
 MODEL = embed.MODEL
 
@@ -89,3 +91,74 @@ def test_question_gets_an_instruction(monkeypatch) -> None:
     assert embed.embed_question("Why?") == [0.5]
     assert sent[0].startswith("Instruct: Given a question")
     assert sent[0].endswith("\nQuery:Why?")
+
+
+def add_dated_commit(conn, sha: str, authored_at: str, author: str = "Anna") -> None:
+    add_commit(conn, sha, vector(1), MODEL)
+    conn.execute(
+        "UPDATE commits SET authored_at = %s, author = %s WHERE sha = %s",
+        [authored_at, author, sha],
+    )
+
+
+def add_file(conn, sha: str, path: str) -> None:
+    conn.execute(
+        "INSERT INTO files_changed (repo_id, commit_sha, path) VALUES (1, %s, %s)", [sha, path]
+    )
+
+
+def find(filters: Filters) -> list[str]:
+    return sorted(result.id for result in search.search("Why?", filters))
+
+
+def test_filter_works_before_the_ten_closest_are_chosen(conn) -> None:
+    for number in range(10):
+        add_dated_commit(conn, f"old{number}", "2010-05-01")
+    add_commit(conn, "new", vector(0, 1), MODEL)  # farther from the question than all the others
+
+    assert find(Filters(since=date(2020, 1, 1))) == ["new"]
+
+
+def test_period_includes_its_first_and_last_day(conn) -> None:
+    add_dated_commit(conn, "before", "2020-12-31 23:59:59+00")
+    add_dated_commit(conn, "first", "2021-01-01 00:00:00+00")
+    add_dated_commit(conn, "last", "2021-12-31 23:59:59+00")
+    add_dated_commit(conn, "after", "2022-01-01 00:00:00+00")
+
+    assert find(Filters(since=date(2021, 1, 1), until=date(2021, 12, 31))) == ["first", "last"]
+
+
+def test_author_is_found_by_a_part_of_the_name_in_any_case(conn) -> None:
+    add_dated_commit(conn, "a", "2020-05-01", author="David Lord")
+    add_dated_commit(conn, "b", "2020-05-01", author="Armin Ronacher")
+
+    assert find(Filters(author="david")) == ["a"]
+
+
+def test_file_is_found_by_its_name_or_the_end_of_its_path(conn) -> None:
+    for sha, path in [("a", "app.py"), ("b", "src/flask/app.py"), ("c", "tests/myapp.py")]:
+        add_commit(conn, sha, vector(1), MODEL)
+        add_file(conn, sha, path)
+
+    assert find(Filters(file="app.py")) == ["a", "b"]
+    assert find(Filters(file="flask/app.py")) == ["b"]
+
+
+def test_filters_work_for_pull_requests(conn) -> None:
+    add_commit(conn, "abc", None, None)
+    add_file(conn, "abc", "src/app.py")
+    for number, author, created in [(7, "anna", "2021-05-01"), (8, "boris", "2022-05-01")]:
+        conn.execute(
+            "INSERT INTO pull_requests (repo_id, number, title, author, state, created_at,"
+            " embedding, embedding_model) VALUES (1, %s, 'Faster', %s, 'open', %s, %s::vector, %s)",
+            [number, author, created, str(vector(1)), MODEL],
+        )
+    conn.execute(
+        "INSERT INTO links (repo_id, source_kind, source_id, kind, target_number)"
+        " VALUES (1, 'commit', 'abc', 'part_of', 7)"
+    )
+
+    assert find(Filters(file="app.py")) == ["7"]
+    assert find(Filters(author="Boris")) == ["8"]
+    assert find(Filters(until=date(2021, 12, 31))) == ["7"]
+    assert find(Filters(author="boris", file="app.py")) == []

@@ -79,6 +79,17 @@ uv run --env-file .env archaeologist search "Why was support for old Python vers
 
 The command prints the 10 closest commits and pull requests with links. The number before the date is the distance: the smaller, the closer. The search looks only at commit messages and at titles and descriptions of pull requests. Comments are not searched yet, and an exact match, such as a function name, does not always come first.
 
+Narrow the search with exact conditions, in any combination:
+
+```bash
+uv run --env-file .env archaeologist search "What changed in error handling?" \
+  --file app.py --since 2021-01-01 --until 2021-12-31 --author "David Lord"
+```
+
+- `--author` is a part of the name. Commits have the name from git and pull requests have the GitHub login, so one person can have two names.
+- `--since` and `--until` are the first and the last day in UTC. The date of a pull request is the day it was opened.
+- `--file` is a file name or the end of a path. The files of a pull request are taken from its commits, so pull requests whose commits are not in the database are not found.
+
 ### Summarize commits
 
 Requires [Ollama](https://ollama.com) running locally with the `qwen3:4b` model:

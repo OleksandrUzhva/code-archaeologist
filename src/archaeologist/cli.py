@@ -2,13 +2,14 @@
 
 import argparse
 import sys
+from datetime import date
 
 import httpx2
 import psycopg
 
 from archaeologist.github import RateLimitError
 from archaeologist.index import index
-from archaeologist.search import search
+from archaeologist.search import Filters, search
 from archaeologist.summarize import summarize_all
 from archaeologist.sync import sync
 
@@ -34,6 +35,10 @@ def main() -> None:
 
     command = commands.add_parser("search", help="find commits and pull requests by meaning")
     command.add_argument("question", help="question in any language, in quotes")
+    command.add_argument("--author", help="part of the name: a full name in git, a login on GitHub")
+    command.add_argument("--since", type=parse_date, metavar="DATE", help="first day, YYYY-MM-DD")
+    command.add_argument("--until", type=parse_date, metavar="DATE", help="last day, YYYY-MM-DD")
+    command.add_argument("--file", help="changed file: a name or the end of a path")
     command.set_defaults(run=run_search)
 
     args = parser.parse_args()
@@ -81,11 +86,21 @@ def run_index(args: argparse.Namespace) -> None:
         )
 
 
-def run_search(args: argparse.Namespace) -> None:
+def parse_date(text: str) -> date:
     try:
-        results = search(args.question)
+        return date.fromisoformat(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text} is not a date like 2021-12-31") from None
+
+
+def run_search(args: argparse.Namespace) -> None:
+    filters = Filters(args.author, args.since, args.until, args.file)
+    try:
+        results = search(args.question, filters)
     except httpx2.HTTPError as error:
         sys.exit(f"The embedding model is unavailable: {error}")
+    if not results and filters != Filters():
+        sys.exit("No commits or pull requests match the filters")
     if not results:
         sys.exit("There is nothing to search in. Run: archaeologist index")
     for number, result in enumerate(results, start=1):

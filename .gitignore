@@ -19,3 +19,6 @@ dist/
 
 # Личные настройки Claude Code
 .claude/settings.local.json
+
+# Векторы, посчитанные при сравнении моделей
+benchmarks/.cache/

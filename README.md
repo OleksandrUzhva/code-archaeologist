@@ -77,7 +77,7 @@ After the embeddings are calculated, ask a question in quotes. It can be in anot
 uv run --env-file .env archaeologist search "Why was support for old Python versions dropped?"
 ```
 
-The command prints the 10 closest commits and pull requests with links. The number before the date is the distance: the smaller, the closer. The search looks only at commit messages and at titles and descriptions of pull requests. Comments are not searched yet, and an exact match, such as a function name, does not always come first.
+The command prints the 10 closest commits and pull requests with links. The number before the date is the distance: the smaller, the closer. The search looks only at commit messages and at titles and descriptions of pull requests. Merge commits are skipped, because they repeat their pull requests. Comments are not searched yet, and an exact match, such as a function name, does not always come first.
 
 Narrow the search with exact conditions, in any combination:
 

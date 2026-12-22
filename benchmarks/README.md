@@ -1,13 +1,14 @@
-# Vector search benchmarks
+# Search benchmarks
 
-Two questions about the search over commits and pull requests:
+Three questions about the search over commits and pull requests:
 
 1. Does it need an HNSW index?
 2. Should the embeddings move from PostgreSQL to a separate vector database, Qdrant?
+3. Would a model trained on code find more?
 
-**Short answer: not yet.** With 8471 records the exact search in PostgreSQL takes about 26 ms and never misses a record.
+**Short answers:** not yet, no, and no. With 8471 records the exact search in PostgreSQL takes about 26 ms and never misses a record. The model trained on code found no more than the general one. The search itself still needs work: it finds the right record for 5 questions out of 10.
 
-## Setup
+## Setup of the speed benchmarks
 
 - Data: the embeddings of 5566 commits and 2905 pull requests of [Flask](https://github.com/pallets/flask), 1024 numbers each.
 - 20 questions in Russian and English, the 10 closest records for each. The time is the median of one run, measured by the client. The questions are turned into embeddings beforehand, so this time is not included.
@@ -48,9 +49,32 @@ The index takes 3 seconds and 61 MB for 8471 records, 28 seconds and 307 MB for 
 
 The two tables cannot be compared with each other: the first one uses a simpler query over a single table.
 
+## Embedding models
+
+Ten questions about real changes in Flask, written without the terms that Flask uses. The right answers were found through the changelog and the links between records, not with this search, and written down before the first run. The number is the place of the first right record among 6872 commits and pull requests, merge commits are skipped.
+
+| Question | General, Russian | General, English | Code, Russian | Code, English |
+|---|---|---|---|---|
+| 1. Changing the secret key | **1** | **1** | **4** | **4** |
+| 2. Code before the first request | **1** | **1** | **6** | **4** |
+| 3. Development mode | 33 | **3** | 1233 | 449 |
+| 4. Another JSON library | 60 | 55 | **2** | **1** |
+| 5. Asynchronous functions | **2** | **1** | 30 | 16 |
+| 6. A page shown to another user | 915 | 1166 | 483 | 1414 |
+| 7. Cookies of embedded sites | 20 | 28 | 26 | 24 |
+| 8. Nested blueprints | 5132 | 1170 | 411 | 39 |
+| 9. Cleanup after an error | **9** | 49 | 90 | 13 |
+| 10. The `.env` file | **4** | **3** | **5** | 16 |
+| **In the top 10** | **5** | **5** | **4** | **3** |
+
+- General: `qwen3-embedding:0.6b`, used by the project. Code: [jina-code-embeddings-0.5b](https://huggingface.co/jinaai/jina-code-embeddings-0.5b), for non-commercial use only. Every model gets the instructions that its authors recommend.
+- The search works on messages and descriptions, not on code, so training on code gives no visible advantage here.
+- Nobody found questions 6, 7 and 8. The records use other words, such as "blueprints" for sections of a site, or do not mention the idea at all.
+- **Ten questions are few.** A difference of one question can be a coincidence. This is enough to see no reason to switch, but not to say which model is better.
+
 ## Run
 
-The database must be filled with `archaeologist sync` and `archaeologist index`, and Ollama must be running. The benchmarks only read it: the first one works in a temporary database, the second one in a temporary container.
+The database must be filled with `archaeologist sync` and `archaeologist index`, and Ollama must be running. The benchmarks only read the database: `hnsw.py` works in a temporary one, `qdrant.py` in a temporary container, `search_quality.py` keeps the embeddings of the second model in a file.
 
 ```bash
 uv run --env-file .env python benchmarks/hnsw.py
@@ -59,3 +83,14 @@ docker run -d --rm --name qdrant-bench -p 127.0.0.1:6333:6333 qdrant/qdrant:v1.2
 uv run --env-file .env python benchmarks/qdrant.py
 docker rm -f -v qdrant-bench
 ```
+
+The code model needs one missing setting before Ollama can calculate embeddings with it. Download one of the `F16` files from [its page](https://huggingface.co/jinaai/jina-code-embeddings-0.5b-GGUF), then:
+
+```bash
+uv run python benchmarks/add_pooling.py jina-code-embeddings-0.5b-F16.gguf model.gguf
+echo "FROM ./model.gguf" > Modelfile
+ollama create jina-code-embeddings:0.5b -f Modelfile
+uv run --env-file .env python benchmarks/search_quality.py
+```
+
+The first run takes about 11 minutes on a GTX 1650 Ti, later runs take seconds.

@@ -162,3 +162,17 @@ def test_filters_work_for_pull_requests(conn) -> None:
     assert find(Filters(author="Boris")) == ["8"]
     assert find(Filters(until=date(2021, 12, 31))) == ["7"]
     assert find(Filters(author="boris", file="app.py")) == []
+
+
+def test_merge_commits_are_skipped(conn) -> None:
+    messages = {
+        "a": "Merge pull request #7 from anna/faster",
+        "b": "Merge branch '2.3.x'",
+        "c": "Merge remote-tracking branch 'origin/main'",
+        "d": "Merge the config with the defaults",  # an ordinary change
+    }
+    for sha, message in messages.items():
+        add_commit(conn, sha, vector(1), MODEL)
+        conn.execute("UPDATE commits SET message = %s WHERE sha = %s", [message, sha])
+
+    assert find(Filters()) == ["d"]

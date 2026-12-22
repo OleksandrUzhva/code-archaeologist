@@ -10,6 +10,10 @@ from archaeologist.embed import MODEL, embed_question
 
 LIMIT = 10
 
+# A merge commit repeats its pull request, which is searched anyway, and takes the place
+# of a more useful record. These are the messages that git and GitHub write by themselves.
+MERGE_MESSAGE = "^Merge (pull request|branch|branches|remote-tracking branch|tag|commit) "
+
 # The filters work before the sorting, so all the results come from the matching records.
 # A filter that is not set is NULL and lets everything through.
 #
@@ -20,6 +24,7 @@ FIND_CLOSEST = """
            c.embedding <=> %(question)s::vector AS distance
     FROM commits c JOIN repositories r ON r.id = c.repo_id
     WHERE c.embedding_model = %(model)s
+      AND NOT c.message ~ %(merge)s
       AND (%(author)s::text IS NULL OR strpos(lower(c.author), lower(%(author)s)) > 0)
       AND (%(start)s::timestamptz IS NULL OR c.authored_at >= %(start)s)
       AND (%(end)s::timestamptz IS NULL OR c.authored_at < %(end)s)
@@ -93,6 +98,7 @@ def find_closest(conn: psycopg.Connection, embedding: str, filters: Filters) -> 
         "question": embedding,
         "model": MODEL,
         "limit": LIMIT,
+        "merge": MERGE_MESSAGE,
         "author": filters.author,
         "start": start_of_day(filters.since),
         "end": start_of_day(end),

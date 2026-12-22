@@ -1,0 +1,52 @@
+[
+  {
+    "russian": "Когда добавили возможность менять ключ?",
+    "english": "When was the ability to change the key added?",
+    "answers": ["5632", "e13373f8", "a20bcff8"]
+  },
+  {
+    "russian": "Почему убрали функцию «выполнить один раз перед самым первым запросом»",
+    "english": "Why was the function \"run once before the very first request\" removed?",
+    "answers": ["4621", "96c97dec", "aab1d993"]
+  },
+  {
+    "russian": "Когда ввели режим «разработка»",
+    "english": "When was the \"development\" mode introduced?",
+    "answers": ["2570", "2433522d"]
+  },
+  {
+    "russian": "Зачем разрешили подключать свою библиотеку для JSON?",
+    "english": "Why was it allowed to plug in your own library for JSON?",
+    "answers": ["4692", "69f9845e", "67310ab4"]
+  },
+  {
+    "russian": "Когда разрешили писать асинхронные функции для страниц?",
+    "english": "When was it allowed to write asynchronous functions for pages?",
+    "answers": ["3412", "6979265f", "1a79d2d2"]
+  },
+  {
+    "russian": "Как исправили, что страница одного пользователя могла показаться другому?",
+    "english": "How was it fixed that the page of one user could be shown to another?",
+    "answers": ["8705dd39", "70f906c5", "5109", "8646edca", "afd63b16"]
+  },
+  {
+    "russian": "Зачем добавили настройку cookie для сайтов, встроенных в другой сайт?",
+    "english": "Why was a cookie setting added for sites embedded in another site?",
+    "answers": ["5499", "9efc1ebe", "ce08bc70"]
+  },
+  {
+    "russian": "Когда разрешили вкладывать разделы сайта друг в друга?",
+    "english": "When was it allowed to nest sections of a site inside each other?",
+    "answers": ["3923", "f92e820b", "64213fc0"]
+  },
+  {
+    "russian": "Почему уборка после запроса теперь продолжается, даже если один шаг упал?",
+    "english": "Why does the cleanup after a request now continue even if one step failed?",
+    "answers": ["5928", "fbb6f0bc", "c34d6e81"]
+  },
+  {
+    "russian": "Когда научились читать настройки из файла .env?",
+    "english": "When was reading settings from the .env file added?",
+    "answers": ["2416", "491d331e", "851eaa4d"]
+  }
+]

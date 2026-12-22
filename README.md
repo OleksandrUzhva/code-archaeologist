@@ -118,4 +118,4 @@ For every commit it prints the type of change, what changed, the reason, the con
 
 ## Design decisions
 
-The reasoning behind the main choices is in [DECISIONS.md](DECISIONS.md) (in Russian).
+The reasoning behind the main choices is in [DECISIONS.md](DECISIONS.md) (in Russian). The measurements behind the choice of the vector search are in [benchmarks](benchmarks/README.md).

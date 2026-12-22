@@ -28,9 +28,9 @@ def is_temporary(error: BaseException) -> bool:
     stop=stop_after_attempt(3),
     reraise=True,
 )
-def send(body: dict, timeout: int) -> dict:
+def send(body: dict, timeout: int, url: str = URL) -> dict:
     """Send one request to the model, repeat it after a temporary failure."""
-    response = httpx2.post(URL, json=body, timeout=timeout)
+    response = httpx2.post(url, json=body, timeout=timeout)
     response.raise_for_status()
     return response.json()
 

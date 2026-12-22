@@ -37,3 +37,13 @@ def test_unavailable_model_gives_clear_message(monkeypatch):
 
     with pytest.raises(SystemExit, match="The model is unavailable: refused"):
         run(monkeypatch, "summarize", "abc")
+
+
+def test_index_explains_that_the_model_is_unavailable(monkeypatch):
+    def fail():
+        raise httpx2.ConnectError("refused")
+
+    monkeypatch.setattr(cli, "index", fail)
+
+    with pytest.raises(SystemExit, match="embedding model is unavailable: refused.*run index"):
+        run(monkeypatch, "index")

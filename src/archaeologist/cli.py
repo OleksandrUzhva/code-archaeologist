@@ -7,6 +7,7 @@ import httpx2
 import psycopg
 
 from archaeologist.github import RateLimitError
+from archaeologist.index import index
 from archaeologist.summarize import summarize_all
 from archaeologist.sync import sync
 
@@ -26,6 +27,9 @@ def main() -> None:
         "--full", action="store_true", help="load all GitHub data again, not only the changes"
     )
     command.set_defaults(run=run_sync)
+
+    command = commands.add_parser("index", help="calculate embeddings for search by meaning")
+    command.set_defaults(run=run_index)
 
     args = parser.parse_args()
     args.run(args)
@@ -60,3 +64,16 @@ def run_sync(args: argparse.Namespace) -> None:
         sys.exit(f"GitHub refused the request with status {error.response.status_code}{hint}")
     except httpx2.TransportError as error:
         sys.exit(f"GitHub is unavailable: {error}")
+
+
+def run_index(args: argparse.Namespace) -> None:
+    try:
+        index()
+    except psycopg.OperationalError as error:
+        sys.exit(f"The database is unavailable: {error}")
+    except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn):
+        sys.exit("The database tables are missing or outdated. Run: alembic upgrade head")
+    except httpx2.HTTPError as error:
+        sys.exit(
+            f"The embedding model is unavailable: {error}. Saved data is kept, run index again."
+        )

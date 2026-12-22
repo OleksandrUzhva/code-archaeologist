@@ -1,6 +1,6 @@
 # Database schema
 
-> **Status:** `archaeologist sync` fills all the tables. The `embedding` columns exist but are not filled yet.
+> **Status:** `archaeologist sync` fills all the tables. `archaeologist index` fills the `embedding` columns.
 
 The schema stores git history and GitHub discussions so that a changed file can be traced to its commit, then to the pull request or issue, and then to the comments that explain the change.
 
@@ -32,6 +32,8 @@ erDiagram
         timestamptz committed_at
         text message
         vector embedding
+        text embedding_hash
+        text embedding_model
     }
     files_changed {
         bigint repo_id PK, FK
@@ -51,6 +53,8 @@ erDiagram
         timestamptz created_at
         timestamptz merged_at
         vector embedding
+        text embedding_hash
+        text embedding_model
     }
     issues {
         bigint repo_id PK, FK
@@ -106,7 +110,8 @@ erDiagram
 - **`github_synced_at` is the start of the last successful run**, so changes made during the run get into the next one. `github_full_sync_at` is the same for the last full run, which also deletes what GitHub no longer has.
 - **Merge commits have no files**, because their changes are already in the commits they join.
 - **A renamed file is two rows:** the old path is deleted and the new one is added.
-- **`embedding` is a list of 1024 numbers that represents the meaning of the text.** It needs the pgvector extension. The size must match the embedding model, and only vectors made by the same model can be compared: the database checks the size but cannot check the model. It is empty until it is calculated.
+- **`embedding` is a list of 1024 numbers that represents the meaning of the text.** It needs the pgvector extension. The size must match the embedding model, and only vectors made by the same model can be compared: the database checks the size but cannot check the model. It is empty until `archaeologist index` calculates it.
+- **`embedding_hash` and `embedding_model` tell what the embedding was made from:** the SHA-256 hash of the text and the name of the model. An embedding is calculated again only when one of them changes. The text is the message of a commit, or the title and description of a pull request, up to 8000 characters.
 - **Empty values.** `added`, `deleted` and `diff` are empty for binary files, `merged_at` for pull requests that were not merged, `closed_at` for open issues, `body` when there is no text, and `author` in GitHub data when the account was deleted.
 
 ## Links

@@ -58,6 +58,17 @@ The command can be repeated safely: it adds new data, updates changed data and c
 
 It also finds links such as `#123` and `fixes #45`, so a commit leads to its pull request and the issue behind it.
 
+### Calculate embeddings
+
+Embeddings are lists of numbers that represent the meaning of a text. They are the basis for the planned semantic search. Requires [Ollama](https://ollama.com) running locally with the `qwen3-embedding:0.6b` model:
+
+```bash
+ollama pull qwen3-embedding:0.6b
+uv run --env-file .env archaeologist index
+```
+
+The command processes the saved commits and pull requests. It can be repeated or interrupted safely: only new and changed texts are calculated. Only the first 8000 characters of a text are used.
+
 ### Summarize commits
 
 Requires [Ollama](https://ollama.com) running locally with the `qwen3:4b` model:

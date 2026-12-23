@@ -1,4 +1,4 @@
-"""Compare the search by meaning with the search by words.
+"""Compare the search by meaning, by words and in both ways.
 
 Usage: uv run --env-file .env python benchmarks/word_search.py path/to/flask
 """
@@ -11,7 +11,7 @@ from code_quality import find_lines
 
 from archaeologist import db
 from archaeologist.git_history import read_files
-from archaeologist.search import MERGE_MESSAGE, search, search_code
+from archaeologist.search import MERGE_MESSAGE, WAYS, search, search_code
 
 FOLDER = Path(__file__).parent
 
@@ -44,14 +44,14 @@ def load(name: str) -> list[dict]:
 
 
 def compare_names() -> None:
-    print("Records with the name in the first 10: meaning, words, possible")
-    totals = [0, 0, 0]
+    print("Records with the name in the first 10: meaning, words, both, possible")
+    totals = [0, 0, 0, 0]
     with db.connect() as conn:
         for name in NAMES:
             [count] = conn.execute(COUNT_RECORDS, {"name": name, "merge": MERGE_MESSAGE}).fetchone()
             row = [
                 sum(name in result.text for result in search(f"Why was {name} changed?", None, way))
-                for way in (False, True)
+                for way in WAYS
             ]
             row.append(min(count, 10))
             totals = [total + value for total, value in zip(totals, row, strict=True)]
@@ -66,24 +66,24 @@ def find_place(found: list[bool]) -> int | None:
 def compare_history() -> None:
     questions = load("search_questions.json")
     for language in ("russian", "english"):
-        for by_words in (False, True):
+        for way in WAYS:
             places = [
                 find_place(
                     [
                         any(r.id == answer or r.id[:8] == answer for answer in question["answers"])
-                        for r in search(question[language], None, by_words)
+                        for r in search(question[language], None, way)
                     ]
                 )
                 for question in questions
             ]
-            show("history", language, by_words, places, 10)
+            show("history", language, way, places)
 
 
 def compare_code(repo: str) -> None:
     sources = dict(read_files(repo, ".py"))
     questions = load("code_questions.json")
     for language in ("russian", "english"):
-        for by_words in (False, True):
+        for way in WAYS:
             places = []
             for question in questions:
                 path = question["path"]
@@ -93,17 +93,18 @@ def compare_code(repo: str) -> None:
                         [
                             r.path == path
                             and any(r.start_line <= a and r.end_line >= b for a, b in targets)
-                            for r in search_code(question[language], by_words)
+                            for r in search_code(question[language], way)
                         ]
                     )
                 )
-            show("code", language, by_words, places, 5)
+            show("code", language, way, places)
 
 
-def show(what: str, language: str, by_words: bool, places: list, top: int) -> None:
-    way = "words" if by_words else "meaning"
-    found = sum(place is not None and place <= top for place in places)
-    print(f"{what}, {language}, {way}: {found} of {len(places)} in the first {top}, {places}")
+def show(what: str, language: str, way: str, places: list) -> None:
+    first5, first10 = (sum(p is not None and p <= top for p in places) for top in (5, 10))
+    print(
+        f"{what}, {language}, {way}: {first5} in the first 5, {first10} in the first 10, {places}"
+    )
 
 
 if __name__ == "__main__":

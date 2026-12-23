@@ -35,7 +35,7 @@ def main() -> None:
         targets = {
             name: find_lines(sources[question["path"]], name) for name in question["functions"]
         }
-        results = search_code(question["russian"])[:TOP]
+        results = search_code(question["russian"], "meaning")[:TOP]
         partial = complete = None
         for place, result in enumerate(results, start=1):
             if result.path != question["path"]:

@@ -7,8 +7,9 @@ Questions about the search:
 3. Would a model trained on code find more?
 4. How well does the search find functions in the code?
 5. What does the search by words add?
+6. Are the two searches better together?
 
-**Short answers:** not yet, no, no, and 7 times out of 10 when the code is cut by functions, and exact names. With 8471 records the exact search in PostgreSQL takes about 26 ms and never misses a record. The model trained on code found no more than the general one. The search itself still needs work: it finds the right record for 5 questions out of 10.
+**Short answers:** not yet, no, no, and 7 times out of 10 when the code is cut by functions, exact names, and yes, but not in everything. With 8471 records the exact search in PostgreSQL takes about 26 ms and never misses a record. The model trained on code found no more than the general one. The search itself still needs work: it finds the right record for 5 questions out of 10.
 
 ## Setup of the speed benchmarks
 
@@ -106,6 +107,24 @@ The search by words uses the full-text search of PostgreSQL. Without weights all
 - The code is in English, so questions in Russian share almost no words with it.
 - The two ways find different things: `find_best_app` is found only by words.
 - The project uses the weights. The column without them cannot be repeated with the current code.
+
+## Both searches together
+
+The first 50 results of each search are joined with Reciprocal Rank Fusion: a record gets `1 / (60 + place)` points from every list.
+
+| Found | By meaning | By words | Both |
+|---|---|---|---|
+| Records with 12 exact names, first 10 | 42 of 46 | **45 of 46** | 44 of 46 |
+| History, questions in Russian, first 5 | **4 of 10** | 0 of 10 | **4 of 10** |
+| History, questions in Russian, first 10 | **5 of 10** | 1 of 10 | **5 of 10** |
+| History, questions in English, first 5 | **5 of 10** | 1 of 10 | 4 of 10 |
+| History, questions in English, first 10 | 5 of 10 | 2 of 10 | **6 of 10** |
+| Whole functions, questions in Russian, first 5 | **7 of 10** | 0 of 10 | **7 of 10** |
+| Whole functions, questions in English, first 5 | 7 of 10 | 5 of 10 | **8 of 10** |
+
+- Together they are not the best everywhere, but they never fail on a whole kind of questions.
+- A right record can lose a few places to accidental matches. One function moved from place 1 to 4 because of the word "cookie".
+- A difference of one or two questions can be a coincidence.
 
 ## Run
 

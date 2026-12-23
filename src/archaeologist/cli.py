@@ -10,7 +10,7 @@ import psycopg
 from archaeologist.answer import answer_question
 from archaeologist.github import RateLimitError
 from archaeologist.index import index
-from archaeologist.search import Filters, search, search_code
+from archaeologist.search import WAYS, Filters, search, search_code
 from archaeologist.summarize import summarize_all
 from archaeologist.sync import sync
 
@@ -44,7 +44,10 @@ def main() -> None:
         "--code", action="store_true", help="search the current code instead, without filters"
     )
     command.add_argument(
-        "--words", action="store_true", help="search for the words of the question, not the meaning"
+        "--by",
+        choices=WAYS,
+        default="both",
+        help="compare the meaning, look for the words of the question, or do both (default)",
     )
     command.set_defaults(run=run_search)
 
@@ -109,34 +112,34 @@ def run_search(args: argparse.Namespace) -> None:
     if args.code:
         if filters != Filters():
             sys.exit("The filters do not work with --code")
-        return run_search_code(args.question, args.words)
+        return run_search_code(args.question, args.by)
     try:
-        results = search(args.question, filters, args.words)
+        results = search(args.question, filters, args.by)
     except httpx2.HTTPError as error:
         sys.exit(f"The embedding model is unavailable: {error}")
-    if not results and args.words:
+    if not results and args.by == "words":
         sys.exit("No commits or pull requests have these words and match the filters")
     if not results and filters != Filters():
         sys.exit("No commits or pull requests match the filters")
     if not results:
         sys.exit("There is nothing to search in. Run: archaeologist index")
     for number, result in enumerate(results, start=1):
-        print(f"{number:2}. {result.score:.2f}  {result.date:%Y-%m-%d}  {result.title}")
+        print(f"{number:2}. {result.score:.3f}  {result.date:%Y-%m-%d}  {result.title}")
         print(f"    {result.url}")
 
 
-def run_search_code(question: str, by_words: bool) -> None:
+def run_search_code(question: str, way: str) -> None:
     try:
-        results = search_code(question, by_words)
+        results = search_code(question, way)
     except httpx2.HTTPError as error:
         sys.exit(f"The embedding model is unavailable: {error}")
-    if not results and by_words:
+    if not results and way == "words":
         sys.exit("No code has these words")
     if not results:
         sys.exit("There is no code to search in. Run: archaeologist sync, then archaeologist index")
     for number, result in enumerate(results, start=1):
         lines = f"{result.start_line}-{result.end_line}"
-        print(f"{number:2}. {result.score:.2f}  {result.path}, lines {lines}")
+        print(f"{number:2}. {result.score:.3f}  {result.path}, lines {lines}")
         print(f"    {result.signature or 'code outside functions'}")
         print(f"    {result.url}")
 

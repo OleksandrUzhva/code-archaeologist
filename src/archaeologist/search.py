@@ -1,12 +1,24 @@
 """Find commits, pull requests and code by the meaning of a question or by its words."""
 
-from dataclasses import dataclass
+from collections import defaultdict
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 
 from archaeologist import db
 from archaeologist.embed import CODE_TASK, MODEL, QUESTION_TASK, embed_question
 
 LIMIT = 10
+
+# meaning compares embeddings, words looks for the words of the question, both joins the two lists.
+WAYS = ("meaning", "words", "both")
+
+# How many records of each list are joined. A record can be low in both lists and still win.
+CANDIDATES = 50
+
+# The number from the paper about Reciprocal Rank Fusion. It makes close places almost equal,
+# so a record found in both lists beats the first record of only one of them.
+RRF_SMOOTHING = 60
 
 # A merge commit repeats its pull request, which is searched anyway, and takes the place
 # of a more useful record. These are the messages that git and GitHub write by themselves.
@@ -105,7 +117,7 @@ class Result:
     date: datetime
     text: str
     # A distance for the search by meaning: smaller is better.
-    # A relevance for the search by words: bigger is better.
+    # A relevance for the search by words or in both ways: bigger is better.
     score: float
 
     @property
@@ -119,8 +131,14 @@ class Result:
         return f"https://github.com/{self.repository}/{page}/{self.id}"
 
 
-def search(question: str, filters: Filters | None = None, by_words: bool = False) -> list[Result]:
+def search(
+    question: str, filters: Filters | None = None, way: str = "both", limit: int = LIMIT
+) -> list[Result]:
     """Return the best commits and pull requests for the question, the best one first."""
+    if way == "both":
+        lists = [search(question, filters, one, CANDIDATES) for one in ("meaning", "words")]
+        return join_lists(lists, lambda result: (result.repository, result.kind, result.id))[:limit]
+
     filters = filters or Filters()
     # The last day is included, so the end is the beginning of the next day.
     end = filters.until + timedelta(days=1) if filters.until else None
@@ -130,12 +148,31 @@ def search(question: str, filters: Filters | None = None, by_words: bool = False
         "start": start_of_day(filters.since),
         "end": start_of_day(end),
         "file": filters.file,
+        "limit": limit,
     }
-    if by_words:
+    if way == "words":
         rows = find_by_words(FIND_HISTORY, question, HISTORY_TEXTS, values)
     else:
         rows = find_by_meaning(FIND_HISTORY, question, QUESTION_TASK, values)
     return [Result(*row) for row in rows]
+
+
+def join_lists[Found: (Result, CodeResult)](
+    lists: list[list[Found]], get_key: Callable[[Found], tuple]
+) -> list[Found]:
+    """Join several lists by places: scores of different searches cannot be compared.
+
+    Every list gives a record 1 / (60 + place) points, the points are added up.
+    """
+    points = defaultdict(float)
+    records = {}
+    for results in lists:
+        for place, result in enumerate(results, start=1):
+            key = get_key(result)
+            points[key] += 1 / (RRF_SMOOTHING + place)
+            records[key] = result
+    best = sorted(points, key=points.get, reverse=True)
+    return [replace(records[key], score=points[key]) for key in best]
 
 
 def start_of_day(day: date | None) -> datetime | None:
@@ -161,7 +198,7 @@ class CodeResult:
     end_line: int
     content: str
     # A distance for the search by meaning: smaller is better.
-    # A relevance for the search by words: bigger is better.
+    # A relevance for the search by words or in both ways: bigger is better.
     score: float
 
     @property
@@ -170,19 +207,25 @@ class CodeResult:
         return f"https://github.com/{self.repository}/blob/HEAD/{self.path}#{lines}"
 
 
-def search_code(question: str, by_words: bool = False) -> list[CodeResult]:
+def search_code(question: str, way: str = "both", limit: int = LIMIT) -> list[CodeResult]:
     """Return the best pieces of the current code for the question, the best one first."""
-    if by_words:
-        rows = find_by_words(FIND_CODE, question, CODE_TEXTS, {})
+    if way == "both":
+        lists = [search_code(question, one, CANDIDATES) for one in ("meaning", "words")]
+        joined = join_lists(lists, lambda code: (code.repository, code.path, code.start_line))
+        return joined[:limit]
+
+    values = {"limit": limit}
+    if way == "words":
+        rows = find_by_words(FIND_CODE, question, CODE_TEXTS, values)
     else:
-        rows = find_by_meaning(FIND_CODE, question, CODE_TASK, {})
+        rows = find_by_meaning(FIND_CODE, question, CODE_TASK, values)
     return [CodeResult(*row) for row in rows]
 
 
 def find_by_meaning(query: str, question: str, task: str, values: dict) -> list[tuple]:
     # The model can take a while, so ask it before connecting to the database.
     embedding = str(embed_question(question, task))
-    values = values | {"question": embedding, "model": MODEL, "limit": LIMIT}
+    values = values | {"question": embedding, "model": MODEL}
     with db.connect() as conn:
         return conn.execute(query.format(**BY_MEANING), values).fetchall()
 
@@ -190,9 +233,5 @@ def find_by_meaning(query: str, question: str, task: str, values: dict) -> list[
 def find_by_words(query: str, question: str, texts: str, values: dict) -> list[tuple]:
     with db.connect() as conn:
         weights = dict(conn.execute(WEIGH_WORDS.format(texts=texts), [question]).fetchall())
-        values = values | {
-            "words": list(weights),
-            "weights": list(weights.values()),
-            "limit": LIMIT,
-        }
+        values = values | {"words": list(weights), "weights": list(weights.values())}
         return conn.execute(query.format(**BY_WORDS), values).fetchall()

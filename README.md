@@ -71,7 +71,7 @@ uv run --env-file .env archaeologist index
 
 The command processes the saved commits, pull requests and code. It can be repeated or interrupted safely: only new and changed texts are calculated. Only the first 8000 characters of a text are used.
 
-### Search by meaning
+### Search
 
 After the embeddings are calculated, ask a question in quotes. It can be in another language than the commits:
 
@@ -79,7 +79,7 @@ After the embeddings are calculated, ask a question in quotes. It can be in anot
 uv run --env-file .env archaeologist search "Why was support for old Python versions dropped?"
 ```
 
-The command prints the 10 closest commits and pull requests with links. The number before the date is the distance: the smaller, the closer. The search looks only at commit messages and at titles and descriptions of pull requests. Merge commits are skipped, because they repeat their pull requests. Comments are not searched yet. For an exact match, such as a function name, use the search by words.
+The command prints the 10 closest commits and pull requests with links. The search looks only at commit messages and at titles and descriptions of pull requests. Merge commits are skipped, because they repeat their pull requests. Comments are not searched yet.
 
 Narrow the search with exact conditions, in any combination:
 
@@ -100,16 +100,18 @@ uv run --env-file .env archaeologist search --code "How is a file sent from a fo
 
 It prints the 10 closest pieces of code with links to their lines. The filters do not work here. A piece is a function, a method, or the code between them. Only pieces longer than 150 lines are cut into parts. Tests and examples are searched as well. The links open the newest version on GitHub: if the local copy is behind, the lines can differ.
 
-### Search by words
+### Choose the way of searching
 
-The search by meaning can miss an exact name. Add `--words` to look for the words of the question instead, in the history or in the code:
+By default two searches work together. One compares the meaning, the other looks for the words of the question, and their results are joined into one list. `--by` turns on only one of them, in the history or in the code:
 
 ```bash
-uv run --env-file .env archaeologist search --words "Why was send_file_max_age_default changed?"
-uv run --env-file .env archaeologist search --code --words "stream_with_context"
+uv run --env-file .env archaeologist search --by words "Why was send_file_max_age_default changed?"
+uv run --env-file .env archaeologist search --code --by meaning "How is a file sent from a folder safely?"
 ```
 
-One common word is enough to be found, and rare words weigh more. Here the number is the relevance: the bigger, the better. The words are English, so a question in another language finds only the names in it. Embeddings and Ollama are not needed.
+- `--by both` is the default. The number is the sum of points for the places in the two lists: the bigger, the better.
+- `--by meaning` understands other words and other languages, but can miss an exact name. The number is the distance: the smaller, the better.
+- `--by words` finds exact names. One common word is enough to be found, and rare words weigh more. The number is the relevance: the bigger, the better. The history of Flask is in English, so a question in another language finds only the names in it. Embeddings and Ollama are not needed.
 
 ### Ask a question
 

@@ -45,7 +45,7 @@ def test_closest_commits_and_pull_requests_come_first(conn) -> None:
         [str(vector(1, 1)), MODEL],
     )
 
-    results = search.search("What is faster?")
+    results = search.search("What is faster?", way="meaning")
 
     assert [result.id for result in results] == ["near", "7", "far"]
     assert [result.score for result in results] == pytest.approx([0, 0.293, 1], abs=0.001)
@@ -59,7 +59,7 @@ def test_result_has_title_and_link(conn) -> None:
         [str(vector(1, 1)), MODEL],
     )
 
-    commit, pull_request = search.search("What is faster?")
+    commit, pull_request = search.search("What is faster?", way="meaning")
 
     assert commit.title == "Title of abc"
     assert commit.url == "https://github.com/pallets/flask/commit/abc"
@@ -71,7 +71,7 @@ def test_only_ten_results_are_returned(conn) -> None:
     for number in range(12):
         add_commit(conn, f"c{number:02}", vector(1, number), MODEL)
 
-    results = search.search("What is faster?")
+    results = search.search("What is faster?", way="meaning")
 
     assert [result.id for result in results] == [f"c{number:02}" for number in range(10)]
 
@@ -81,7 +81,7 @@ def test_missing_embeddings_and_other_models_are_skipped(conn) -> None:
     add_commit(conn, "empty", None, None)
     add_commit(conn, "other", vector(1), "another-model")
 
-    assert [result.id for result in search.search("What is faster?")] == ["good"]
+    assert [result.id for result in search.search("What is faster?", way="meaning")] == ["good"]
 
 
 def test_question_gets_an_instruction(monkeypatch) -> None:
@@ -108,7 +108,7 @@ def add_file(conn, sha: str, path: str) -> None:
 
 
 def find(filters: Filters) -> list[str]:
-    return sorted(result.id for result in search.search("Why?", filters))
+    return sorted(result.id for result in search.search("Why?", filters, "meaning"))
 
 
 def test_filter_works_before_the_ten_closest_are_chosen(conn) -> None:
@@ -205,7 +205,7 @@ def test_closest_code_comes_first(conn) -> None:
             [path, embedding and str(embedding), model],
         )
 
-    results = search.search_code("How?")
+    results = search.search_code("How?", "meaning")
 
     assert [result.path for result in results] == ["near.py", "far.py"]
     assert results[0].url == "https://github.com/pallets/flask/blob/HEAD/near.py#L51-L100"
@@ -218,7 +218,7 @@ def add_texts(conn, *messages: str) -> None:
 
 
 def find_words(question: str, filters: Filters | None = None) -> list[str]:
-    return [result.id for result in search.search(question, filters, by_words=True)]
+    return [result.id for result in search.search(question, filters, way="words")]
 
 
 def test_words_are_found_in_any_form(conn) -> None:
@@ -284,6 +284,54 @@ def test_code_is_found_by_words_and_by_its_signature(conn) -> None:
         " VALUES (1, 'a.py', 'Shop.open_door()', 1, 2, 'pass'), (1, 'b.py', NULL, 1, 2, 'x = 1')"
     )
 
-    results = search.search_code("How does open_door work?", by_words=True)
+    results = search.search_code("How does open_door work?", way="words")
 
     assert [result.path for result in results] == ["a.py"]
+
+
+def test_both_ways_give_one_list(conn) -> None:
+    # By meaning: a, b, c. By words: c only.
+    for sha, embedding in [("a", vector(1)), ("b", vector(1, 1)), ("c", vector(0, 1))]:
+        add_commit(conn, sha, embedding, MODEL)
+    conn.execute("UPDATE commits SET message = 'Drop the cache' WHERE sha = 'c'")
+
+    results = search.search("cache", way="both")
+
+    assert [result.id for result in results] == ["c", "a", "b"]
+    assert results[0].score == pytest.approx(1 / 63 + 1 / 61)
+
+
+def test_record_low_in_both_lists_can_win(conn) -> None:
+    for number in range(12):
+        add_commit(conn, f"near{number}", vector(1), MODEL)
+    add_commit(conn, "both", vector(0, 1), MODEL)
+    conn.execute("UPDATE commits SET message = 'Drop the cache' WHERE sha = 'both'")
+
+    assert search.search("Why was the cache dropped?", way="both")[0].id == "both"
+
+
+def test_both_ways_use_the_filters_and_return_ten_results(conn) -> None:
+    for number in range(12):
+        add_dated_commit(conn, f"c{number}", "2020-05-01")
+    add_dated_commit(conn, "old", "2010-05-01")
+
+    results = search.search("Title", Filters(since=date(2020, 1, 1)), way="both")
+
+    assert len(results) == 10
+    assert "old" not in [result.id for result in results]
+
+
+def test_code_is_found_in_both_ways(conn) -> None:
+    for path, line, embedding, content in [
+        ("a.py", 1, vector(1), "x = 1"),
+        ("a.py", 9, vector(0, 1), "open_door()"),
+    ]:
+        conn.execute(
+            "INSERT INTO code_chunks (repo_id, path, start_line, end_line, content,"
+            " embedding, embedding_model) VALUES (1, %s, %s, 10, %s, %s::vector, %s)",
+            [path, line, content, str(embedding), MODEL],
+        )
+
+    results = search.search_code("open_door", way="both")
+
+    assert [result.start_line for result in results] == [9, 1]

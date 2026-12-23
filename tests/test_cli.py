@@ -5,7 +5,7 @@ import psycopg
 import pytest
 
 from archaeologist import cli
-from archaeologist.search import Filters, Result
+from archaeologist.search import CodeResult, Filters, Result
 
 
 def run(monkeypatch, *args):
@@ -138,3 +138,27 @@ def test_ask_explains_that_the_model_is_unavailable(monkeypatch):
 
     with pytest.raises(SystemExit, match="The model is unavailable: refused"):
         run(monkeypatch, "ask", "why?")
+
+
+def test_search_prints_code_with_links(monkeypatch, capsys):
+    result = CodeResult("pallets/flask", "src/app.py", 51, 100, "x = 1", 0.314)
+    monkeypatch.setattr(cli, "search_code", lambda question: [result])
+
+    run(monkeypatch, "search", "--code", "how?")
+
+    assert capsys.readouterr().out == (
+        " 1. 0.31  src/app.py, lines 51-100\n"
+        "    https://github.com/pallets/flask/blob/HEAD/src/app.py#L51-L100\n"
+    )
+
+
+def test_search_in_code_rejects_filters(monkeypatch):
+    with pytest.raises(SystemExit, match="filters do not work with --code"):
+        run(monkeypatch, "search", "--code", "how?", "--author", "Anna")
+
+
+def test_search_without_code_suggests_what_to_run(monkeypatch):
+    monkeypatch.setattr(cli, "search_code", lambda question: [])
+
+    with pytest.raises(SystemExit, match="Run: archaeologist sync"):
+        run(monkeypatch, "search", "--code", "how?")

@@ -6,7 +6,14 @@ from collections.abc import Iterable
 import psycopg
 
 from archaeologist import db, github
-from archaeologist.git_history import Commit, list_commits, read_commits, repository_name
+from archaeologist.chunks import save_chunks, split_file
+from archaeologist.git_history import (
+    Commit,
+    list_commits,
+    read_commits,
+    read_files,
+    repository_name,
+)
 from archaeologist.links import save_text_links
 from archaeologist.sync_github import sync_github
 
@@ -22,6 +29,11 @@ def sync(repo: str, full: bool = False) -> None:
         new = find_new(conn, repo_id, shas)
         save_history(conn, repo_id, read_commits(repo, new))
         print(f"Commits added: {len(new)}, already saved: {len(shas) - len(new)}")
+
+        files = list(read_files(repo, ".py"))
+        chunks = [chunk for path, text in files for chunk in split_file(path, text)]
+        save_chunks(conn, repo_id, chunks)
+        print(f"Code files: {len(files)}, pieces: {len(chunks)}")
 
         token = os.environ.get("GITHUB_TOKEN")
         if token:

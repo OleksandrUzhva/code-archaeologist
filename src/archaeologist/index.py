@@ -1,4 +1,4 @@
-"""Calculate embeddings of commits and pull requests and save them to the database."""
+"""Calculate embeddings of commits, pull requests and code and save them to the database."""
 
 import hashlib
 
@@ -31,6 +31,16 @@ SAVE_PULL_REQUEST = """
 """
 
 
+READ_CODE = """
+    SELECT repo_id, id, content, embedding_hash, embedding_model
+    FROM code_chunks ORDER BY repo_id, path, start_line
+"""
+SAVE_CODE = """
+    UPDATE code_chunks SET embedding = %s::vector, embedding_hash = %s, embedding_model = %s
+    WHERE repo_id = %s AND id = %s
+"""
+
+
 def index() -> None:
     """Update the embeddings of all repositories and print the result."""
     with db.connect() as conn:
@@ -39,6 +49,7 @@ def index() -> None:
         for name, read, save in [
             ("Commits", READ_COMMITS, SAVE_COMMIT),
             ("Pull requests", READ_PULL_REQUESTS, SAVE_PULL_REQUEST),
+            ("Code", READ_CODE, SAVE_CODE),
         ]:
             updated, unchanged = index_table(conn, read, save)
             print(f"{name}: {updated} embeddings calculated, {unchanged} up to date")

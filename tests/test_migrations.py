@@ -8,6 +8,7 @@ from alembic.config import Config
 from archaeologist import db
 
 TABLES = {
+    "code_chunks",
     "repositories",
     "commits",
     "files_changed",

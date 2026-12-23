@@ -6,7 +6,7 @@ Answers the question "why was this code written this way?"
 
 Point it at a file and a line, and it reconstructs the decision from commits, pull requests, issues and discussions, then explains it with links to the sources.
 
-> **Status: early development.** Four parts work: collecting git and GitHub history into PostgreSQL, search by meaning over commits and pull requests, summaries of single commits and a first simple version of answers, both with a local model. The other features below are planned, not yet available.
+> **Status: early development.** Four parts work: collecting git and GitHub history into PostgreSQL, search by meaning over commits, pull requests and Python code, summaries of single commits and a first simple version of answers, both with a local model. The other features below are planned, not yet available.
 
 ## How it will work
 
@@ -58,6 +58,8 @@ The command can be repeated safely: it adds new data, updates changed data and c
 
 It also finds links such as `#123` and `fixes #45`, so a commit leads to its pull request and the issue behind it.
 
+It also saves the Python files of the last commit, cut into pieces of 50 lines.
+
 ### Calculate embeddings
 
 Embeddings are lists of numbers that represent the meaning of a text. They make it possible to search by meaning. Requires [Ollama](https://ollama.com) running locally with the `qwen3-embedding:0.6b` model:
@@ -67,7 +69,7 @@ ollama pull qwen3-embedding:0.6b
 uv run --env-file .env archaeologist index
 ```
 
-The command processes the saved commits and pull requests. It can be repeated or interrupted safely: only new and changed texts are calculated. Only the first 8000 characters of a text are used.
+The command processes the saved commits, pull requests and code. It can be repeated or interrupted safely: only new and changed texts are calculated. Only the first 8000 characters of a text are used.
 
 ### Search by meaning
 
@@ -89,6 +91,14 @@ uv run --env-file .env archaeologist search "What changed in error handling?" \
 - `--author` is a part of the name. Commits have the name from git and pull requests have the GitHub login, so one person can have two names.
 - `--since` and `--until` are the first and the last day in UTC. The date of a pull request is the day it was opened.
 - `--file` is a file name or the end of a path. The files of a pull request are taken from its commits, so pull requests whose commits are not in the database are not found.
+
+Search the current Python code instead of the history:
+
+```bash
+uv run --env-file .env archaeologist search --code "How is a file sent from a folder safely?"
+```
+
+It prints the 10 closest pieces of code with links to their lines. The filters do not work here. A piece is simply 50 lines, so it often starts or ends in the middle of a function. The links open the newest version on GitHub: if the local copy is behind, the lines can differ.
 
 ### Ask a question
 

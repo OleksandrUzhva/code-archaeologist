@@ -11,6 +11,9 @@ QUESTION_TASK = (
 )
 
 
+CODE_TASK = "Given a question about how a program works, retrieve the code that answers it"
+
+
 def embed(texts: list[str]) -> list[list[float]]:
     """Return one embedding per text, in the same order."""
     # A batch of long texts can take more than a minute.
@@ -18,9 +21,9 @@ def embed(texts: list[str]) -> list[list[float]]:
     return data["embeddings"]
 
 
-def embed_question(question: str) -> list[float]:
+def embed_question(question: str, task: str = QUESTION_TASK) -> list[float]:
     """Return the embedding of a search question.
 
     The model expects an instruction before a question, but not before the texts it searches in.
     """
-    return embed([f"Instruct: {QUESTION_TASK}\nQuery:{question}"])[0]
+    return embed([f"Instruct: {task}\nQuery:{question}"])[0]

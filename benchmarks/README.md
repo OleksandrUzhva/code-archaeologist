@@ -1,12 +1,13 @@
 # Search benchmarks
 
-Three questions about the search over commits and pull requests:
+Questions about the search:
 
 1. Does it need an HNSW index?
 2. Should the embeddings move from PostgreSQL to a separate vector database, Qdrant?
 3. Would a model trained on code find more?
+4. How well does the search find functions in the code?
 
-**Short answers:** not yet, no, and no. With 8471 records the exact search in PostgreSQL takes about 26 ms and never misses a record. The model trained on code found no more than the general one. The search itself still needs work: it finds the right record for 5 questions out of 10.
+**Short answers:** not yet, no, no, and poorly so far. With 8471 records the exact search in PostgreSQL takes about 26 ms and never misses a record. The model trained on code found no more than the general one. The search itself still needs work: it finds the right record for 5 questions out of 10.
 
 ## Setup of the speed benchmarks
 
@@ -72,6 +73,19 @@ Ten questions about real changes in Flask, written without the terms that Flask 
 - Nobody found questions 6, 7 and 8. The records use other words, such as "blueprints" for sections of a site, or do not mention the idea at all.
 - **Ten questions are few.** A difference of one question can be a coincidence. This is enough to see no reason to switch, but not to say which model is better.
 
+## Functions in the code
+
+Ten questions in Russian about how Flask works, written without function names. The expected functions were written down before the first run. The code is cut into 410 pieces of 50 lines, including tests and examples.
+
+| In the first 5 results | Questions |
+|---|---|
+| At least a part of the expected function | 6 of 10 |
+| The whole function in one piece | 2 of 10 |
+
+- Five of the expected functions are longer than 50 lines, so no piece can hold them.
+- Tests and examples take 28 of the 50 places.
+- This is the starting point for cutting the code by functions.
+
 ## Run
 
 The database must be filled with `archaeologist sync` and `archaeologist index`, and Ollama must be running. The benchmarks only read the database: `hnsw.py` works in a temporary one, `qdrant.py` in a temporary container, `search_quality.py` keeps the embeddings of the second model in a file.
@@ -82,6 +96,12 @@ uv run --env-file .env python benchmarks/hnsw.py
 docker run -d --rm --name qdrant-bench -p 127.0.0.1:6333:6333 qdrant/qdrant:v1.21.0
 uv run --env-file .env python benchmarks/qdrant.py
 docker rm -f -v qdrant-bench
+```
+
+The search in code needs the path to a copy of Flask to know where the functions are:
+
+```bash
+uv run --env-file .env python benchmarks/code_quality.py path/to/flask
 ```
 
 The code model needs one missing setting before Ollama can calculate embeddings with it. Download one of the `F16` files from [its page](https://huggingface.co/jinaai/jina-code-embeddings-0.5b-GGUF), then:

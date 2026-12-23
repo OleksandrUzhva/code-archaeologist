@@ -1,4 +1,4 @@
-"""Find commits and pull requests that are close to a question in meaning."""
+"""Find commits, pull requests and code that are close to a question in meaning."""
 
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, time, timedelta
 import psycopg
 
 from archaeologist import db
-from archaeologist.embed import MODEL, embed_question
+from archaeologist.embed import CODE_TASK, MODEL, embed_question
 
 LIMIT = 10
 
@@ -110,3 +110,39 @@ def find_closest(conn: psycopg.Connection, embedding: str, filters: Filters) -> 
 
 def start_of_day(day: date | None) -> datetime | None:
     return datetime.combine(day, time.min, UTC) if day else None
+
+
+FIND_CLOSEST_CODE = """
+    SELECT r.name, c.path, c.start_line, c.end_line, c.content,
+           c.embedding <=> %(question)s::vector AS distance
+    FROM code_chunks c JOIN repositories r ON r.id = c.repo_id
+    WHERE c.embedding_model = %(model)s
+    ORDER BY distance
+    LIMIT %(limit)s
+"""
+
+
+@dataclass
+class CodeResult:
+    repository: str
+    path: str
+    start_line: int
+    end_line: int
+    content: str
+    distance: float
+
+    @property
+    def url(self) -> str:
+        lines = f"L{self.start_line}-L{self.end_line}"
+        return f"https://github.com/{self.repository}/blob/HEAD/{self.path}#{lines}"
+
+
+def search_code(question: str) -> list[CodeResult]:
+    """Return the closest pieces of the current code, the best one first."""
+    values = {
+        "question": str(embed_question(question, CODE_TASK)),
+        "model": MODEL,
+        "limit": LIMIT,
+    }
+    with db.connect() as conn:
+        return [CodeResult(*row) for row in conn.execute(FIND_CLOSEST_CODE, values)]

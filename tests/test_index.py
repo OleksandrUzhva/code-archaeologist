@@ -146,3 +146,15 @@ def test_embed_sends_all_texts_in_one_request(monkeypatch) -> None:
             {"model": "qwen3-embedding:0.6b", "input": ["one", "two"]},
         )
     ]
+
+
+def test_code_gets_embeddings(conn, sent) -> None:
+    conn.execute(
+        "INSERT INTO code_chunks (repo_id, path, start_line, end_line, content)"
+        " VALUES (1, 'app.py', 1, 1, 'x = 1')"
+    )
+
+    index.index()
+
+    assert sent[-1] == ["x = 1"]
+    assert conn.execute("SELECT embedding_model FROM code_chunks").fetchone() == (index.MODEL,)

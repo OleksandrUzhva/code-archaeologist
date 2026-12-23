@@ -158,3 +158,35 @@ def repository_name(repo: str) -> str:
     if not match:
         raise ValueError(f"The origin of {repo} is not a GitHub repository")
     return match[1]
+
+
+def read_files(repo: str, suffix: str) -> Iterator[tuple[str, str]]:
+    """Yield the path and the text of every file with this ending in the last commit."""
+    listing = run_git(repo, ["ls-tree", "-r", "-z", "HEAD"])
+    files = []
+    for entry in listing.split(b"\0")[:-1]:
+        details, path = to_text(entry).split("\t", maxsplit=1)
+        mode, _, blob = details.split()
+        # A link has the path of another file instead of a text.
+        if path.endswith(suffix) and mode != "120000":
+            files.append((path, blob))
+
+    # One git process for all files is much faster than one per file.
+    output = run_git(
+        repo, ["cat-file", "--batch"], "".join(f"{blob}\n" for _, blob in files).encode()
+    )
+    position = 0
+    for path, _ in files:
+        # Every text comes after a line with its hash, type and size, and ends with a new line.
+        header_end = output.index(b"\n", position)
+        size = int(output[position:header_end].split()[2])
+        start = header_end + 1
+        yield path, to_text(output[start : start + size])
+        position = start + size + 1
+
+
+def run_git(repo: str, arguments: list[str], text: bytes = b"") -> bytes:
+    result = subprocess.run(["git", "-C", repo, *arguments], input=text, capture_output=True)
+    if result.returncode != 0:
+        raise ValueError(f"Git cannot read the files: {to_text(result.stderr).strip()}")
+    return result.stdout

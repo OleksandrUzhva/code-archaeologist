@@ -12,6 +12,7 @@ from archaeologist.git_history import (
     FileChange,
     list_commits,
     read_commits,
+    read_files,
     repository_name,
 )
 
@@ -269,3 +270,26 @@ def test_sync_command_explains_github_failures(
 
     with pytest.raises(SystemExit, match=message):
         cli.main()
+
+
+def test_files_are_read_from_the_last_commit(repo: Path) -> None:
+    (repo / "папка").mkdir()
+    (repo / "папка" / "empty.py").write_text("")
+    (repo / "папка" / "last.py").write_text("x = 1\n\ny = 2")
+    (repo / "notes.txt").write_text("not code\n")
+    (repo / "link.py").symlink_to("app.py")
+    commit_all(repo, "Add files")
+    (repo / "app.py").write_text("not committed\n")
+
+    assert list(read_files(str(repo), ".py")) == [
+        ("app.py", "print('hi')\n"),
+        ("папка/empty.py", ""),
+        ("папка/last.py", "x = 1\n\ny = 2"),
+    ]
+
+
+def test_sync_saves_the_code(repo: Path, migrated_database: psycopg.Connection) -> None:
+    sync.sync(str(repo))
+
+    row = migrated_database.execute("SELECT path, start_line, content FROM code_chunks").fetchone()
+    assert row == ("app.py", 1, "print('hi')")

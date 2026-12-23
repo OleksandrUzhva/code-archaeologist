@@ -30,7 +30,7 @@ def conn(
     migrated_database: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[psycopg.Connection]:
     """Add one repository. The fake model turns every question into the vector (1, 0, ...)."""
-    monkeypatch.setattr(search, "embed_question", lambda question: vector(1))
+    monkeypatch.setattr(search, "embed_question", lambda question, task=None: vector(1))
     migrated_database.autocommit = True
     migrated_database.execute("INSERT INTO repositories (name) VALUES ('pallets/flask')")
     yield migrated_database
@@ -190,3 +190,22 @@ def test_pull_request_has_its_description(conn) -> None:
 
     assert result.title == "Faster"
     assert result.text == "Faster\n\nIt was slow"
+
+
+def test_closest_code_comes_first(conn) -> None:
+    for path, embedding, model in [
+        ("far.py", vector(0, 1), MODEL),
+        ("near.py", vector(1), MODEL),
+        ("new.py", None, None),
+        ("other.py", vector(1), "another-model"),
+    ]:
+        conn.execute(
+            "INSERT INTO code_chunks (repo_id, path, start_line, end_line, content,"
+            " embedding, embedding_model) VALUES (1, %s, 51, 100, 'code', %s::vector, %s)",
+            [path, embedding and str(embedding), model],
+        )
+
+    results = search.search_code("How?")
+
+    assert [result.path for result in results] == ["near.py", "far.py"]
+    assert results[0].url == "https://github.com/pallets/flask/blob/HEAD/near.py#L51-L100"

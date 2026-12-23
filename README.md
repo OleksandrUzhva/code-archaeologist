@@ -58,7 +58,7 @@ The command can be repeated safely: it adds new data, updates changed data and c
 
 It also finds links such as `#123` and `fixes #45`, so a commit leads to its pull request and the issue behind it.
 
-It also saves the Python files of the last commit, cut into pieces of 50 lines.
+It also saves the Python files of the last commit, cut into functions and methods.
 
 ### Calculate embeddings
 
@@ -98,7 +98,7 @@ Search the current Python code instead of the history:
 uv run --env-file .env archaeologist search --code "How is a file sent from a folder safely?"
 ```
 
-It prints the 10 closest pieces of code with links to their lines. The filters do not work here. A piece is simply 50 lines, so it often starts or ends in the middle of a function. The links open the newest version on GitHub: if the local copy is behind, the lines can differ.
+It prints the 10 closest pieces of code with links to their lines. The filters do not work here. A piece is a function, a method, or the code between them. Only pieces longer than 150 lines are cut into parts. Tests and examples are searched as well. The links open the newest version on GitHub: if the local copy is behind, the lines can differ.
 
 ### Ask a question
 

@@ -130,6 +130,7 @@ def run_search_code(question: str) -> None:
     for number, result in enumerate(results, start=1):
         lines = f"{result.start_line}-{result.end_line}"
         print(f"{number:2}. {result.distance:.2f}  {result.path}, lines {lines}")
+        print(f"    {result.signature or 'code outside functions'}")
         print(f"    {result.url}")
 
 

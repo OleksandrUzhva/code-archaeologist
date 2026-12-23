@@ -87,6 +87,7 @@ erDiagram
         bigint id PK
         bigint repo_id FK, UK
         text path UK
+        text signature
         integer start_line UK
         integer end_line
         text content
@@ -109,7 +110,7 @@ erDiagram
 | `issues` | an issue | `repo_id`, `number` | `repo_id` → `repositories` |
 | `comments` | a comment or a review | `kind`, `id` | `repo_id` → `repositories` |
 | `links` | a link to a pull request or an issue | all columns | `repo_id` → `repositories` |
-| `code_chunks` | a piece of a Python file, up to 50 lines | `id` | `repo_id` → `repositories` |
+| `code_chunks` | a function, a method or the code between them | `id` | `repo_id` → `repositories` |
 
 ## Notes
 
@@ -125,7 +126,7 @@ erDiagram
 - **A renamed file is two rows:** the old path is deleted and the new one is added.
 - **`embedding` is a list of 1024 numbers that represents the meaning of the text.** It needs the pgvector extension. The size must match the embedding model, and only vectors made by the same model can be compared: the database checks the size but cannot check the model. It is empty until `archaeologist index` calculates it.
 - **`embedding_hash` and `embedding_model` tell what the embedding was made from:** the SHA-256 hash of the text and the name of the model. An embedding is calculated again only when one of them changes. The text is the message of a commit, or the title and description of a pull request, up to 8000 characters.
-- **`code_chunks` holds only the current code**, from the last commit of the local copy. `repo_id`, `path` and `start_line` are unique together. When the text of a piece changes, its embedding is removed until the next `archaeologist index`. A line added at the top of a file shifts all the pieces below it, so all of them change.
+- **`code_chunks` holds only the current code**, from the last commit of the local copy. `repo_id`, `path` and `start_line` are unique together. `signature` is the name with the parameters, such as `Flask.url_for(self, ...)`, or a class with its parents for the code between its methods. It is empty for the code outside functions and classes. A function that only moved to other lines keeps its embedding. When its text changes, the embedding is removed until the next `archaeologist index`. The embedding is made from the path, the signature and the text.
 - **Empty values.** `added`, `deleted` and `diff` are empty for binary files, `merged_at` for pull requests that were not merged, `closed_at` for open issues, `body` when there is no text, and `author` in GitHub data when the account was deleted.
 
 ## Links

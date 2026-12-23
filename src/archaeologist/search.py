@@ -113,7 +113,7 @@ def start_of_day(day: date | None) -> datetime | None:
 
 
 FIND_CLOSEST_CODE = """
-    SELECT r.name, c.path, c.start_line, c.end_line, c.content,
+    SELECT r.name, c.path, c.signature, c.start_line, c.end_line, c.content,
            c.embedding <=> %(question)s::vector AS distance
     FROM code_chunks c JOIN repositories r ON r.id = c.repo_id
     WHERE c.embedding_model = %(model)s
@@ -126,6 +126,7 @@ FIND_CLOSEST_CODE = """
 class CodeResult:
     repository: str
     path: str
+    signature: str | None
     start_line: int
     end_line: int
     content: str

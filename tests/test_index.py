@@ -150,11 +150,11 @@ def test_embed_sends_all_texts_in_one_request(monkeypatch) -> None:
 
 def test_code_gets_embeddings(conn, sent) -> None:
     conn.execute(
-        "INSERT INTO code_chunks (repo_id, path, start_line, end_line, content)"
-        " VALUES (1, 'app.py', 1, 1, 'x = 1')"
+        "INSERT INTO code_chunks (repo_id, path, signature, start_line, end_line, content)"
+        " VALUES (1, 'app.py', 'f()', 1, 1, 'x = 1')"
     )
 
     index.index()
 
-    assert sent[-1] == ["x = 1"]
+    assert sent[-1] == ["app.py\nf()\nx = 1"]
     assert conn.execute("SELECT embedding_model FROM code_chunks").fetchone() == (index.MODEL,)

@@ -141,13 +141,14 @@ def test_ask_explains_that_the_model_is_unavailable(monkeypatch):
 
 
 def test_search_prints_code_with_links(monkeypatch, capsys):
-    result = CodeResult("pallets/flask", "src/app.py", 51, 100, "x = 1", 0.314)
+    result = CodeResult("pallets/flask", "src/app.py", "load(path)", 51, 100, "x = 1", 0.314)
     monkeypatch.setattr(cli, "search_code", lambda question: [result])
 
     run(monkeypatch, "search", "--code", "how?")
 
     assert capsys.readouterr().out == (
         " 1. 0.31  src/app.py, lines 51-100\n"
+        "    load(path)\n"
         "    https://github.com/pallets/flask/blob/HEAD/src/app.py#L51-L100\n"
     )
 

@@ -7,7 +7,7 @@ Questions about the search:
 3. Would a model trained on code find more?
 4. How well does the search find functions in the code?
 
-**Short answers:** not yet, no, no, and poorly so far. With 8471 records the exact search in PostgreSQL takes about 26 ms and never misses a record. The model trained on code found no more than the general one. The search itself still needs work: it finds the right record for 5 questions out of 10.
+**Short answers:** not yet, no, no, and 7 times out of 10 when the code is cut by functions. With 8471 records the exact search in PostgreSQL takes about 26 ms and never misses a record. The model trained on code found no more than the general one. The search itself still needs work: it finds the right record for 5 questions out of 10.
 
 ## Setup of the speed benchmarks
 
@@ -75,16 +75,19 @@ Ten questions about real changes in Flask, written without the terms that Flask 
 
 ## Functions in the code
 
-Ten questions in Russian about how Flask works, written without function names. The expected functions were written down before the first run. The code is cut into 410 pieces of 50 lines, including tests and examples.
+Ten questions in Russian about how Flask works, written without function names. The expected functions were written down before the first run. Two ways to cut the code were compared, both with tests and examples:
 
-| In the first 5 results | Questions |
-|---|---|
-| At least a part of the expected function | 6 of 10 |
-| The whole function in one piece | 2 of 10 |
+| In the first 5 results | Every 50 lines | By functions |
+|---|---|---|
+| At least a part of the expected function | 6 of 10 | 7 of 10 |
+| The whole function in one piece | 2 of 10 | **7 of 10** |
+| Places taken by tests and examples | 28 of 50 | 19 of 50 |
+| Pieces | 410 | 1023 |
 
-- Five of the expected functions are longer than 50 lines, so no piece can hold them.
-- Tests and examples take 28 of the 50 places.
-- This is the starting point for cutting the code by functions.
+- The code is cut with [tree-sitter](https://tree-sitter.github.io). Every piece also has its path and signature.
+- Five of the expected functions are longer than 50 lines, so the first way could never return them whole.
+- Without tests and examples 8 functions are found instead of 7. The difference is too small to hide them.
+- The first question may be judged too strictly: only `Flask.url_for` is expected, but the search finds the function `url_for` that calls it.
 
 ## Run
 

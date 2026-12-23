@@ -32,7 +32,7 @@ SAVE_PULL_REQUEST = """
 
 
 READ_CODE = """
-    SELECT repo_id, id, content, embedding_hash, embedding_model
+    SELECT repo_id, id, concat_ws(E'\\n', path, signature, content), embedding_hash, embedding_model
     FROM code_chunks ORDER BY repo_id, path, start_line
 """
 SAVE_CODE = """

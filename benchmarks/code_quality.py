@@ -30,7 +30,7 @@ def find_lines(source: str, name: str) -> tuple[int, int]:
 def main() -> None:
     sources = dict(read_files(sys.argv[1], ".py"))
     questions = json.loads(QUESTIONS.read_text(encoding="utf-8"))
-    found = whole = 0
+    found = whole = other = 0
     for question in questions:
         targets = {
             name: find_lines(sources[question["path"]], name) for name in question["functions"]
@@ -47,11 +47,13 @@ def main() -> None:
                     complete = place
         found += partial is not None
         whole += complete is not None
+        other += sum(not result.path.startswith("src/") for result in results)
         print(f"{question['russian']}\n  expected: {question['path']} {targets}")
         print(f"  a part at place {partial}, the whole function at place {complete}")
         for result in results:
             print(f"    {result.distance:.2f} {result.path}:{result.start_line}-{result.end_line}")
     print(f"\nIn the first {TOP}: a part {found} of {len(questions)}, whole {whole}")
+    print(f"Places taken by tests and examples: {other} of {TOP * len(questions)}")
 
 
 if __name__ == "__main__":

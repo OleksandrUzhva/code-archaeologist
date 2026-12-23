@@ -48,7 +48,7 @@ def test_closest_commits_and_pull_requests_come_first(conn) -> None:
     results = search.search("What is faster?")
 
     assert [result.id for result in results] == ["near", "7", "far"]
-    assert [result.distance for result in results] == pytest.approx([0, 0.293, 1], abs=0.001)
+    assert [result.score for result in results] == pytest.approx([0, 0.293, 1], abs=0.001)
 
 
 def test_result_has_title_and_link(conn) -> None:
@@ -209,3 +209,81 @@ def test_closest_code_comes_first(conn) -> None:
 
     assert [result.path for result in results] == ["near.py", "far.py"]
     assert results[0].url == "https://github.com/pallets/flask/blob/HEAD/near.py#L51-L100"
+
+
+def add_texts(conn, *messages: str) -> None:
+    for number, message in enumerate(messages):
+        add_commit(conn, f"c{number}", None, None)
+        conn.execute("UPDATE commits SET message = %s WHERE sha = %s", [message, f"c{number}"])
+
+
+def find_words(question: str, filters: Filters | None = None) -> list[str]:
+    return [result.id for result in search.search(question, filters, by_words=True)]
+
+
+def test_words_are_found_in_any_form(conn) -> None:
+    add_texts(conn, "Remove the cache", "Add a template")
+
+    assert find_words("Why were caches removed?") == ["c0"]
+
+
+def test_record_with_more_words_comes_first(conn) -> None:
+    add_texts(conn, "Remove a file", "Remove the slow cache", "Add a template")
+
+    assert find_words("Why was the slow cache removed?") == ["c1", "c0"]
+
+
+def test_whole_name_is_better_than_its_parts(conn) -> None:
+    add_texts(conn, "Handle the first request", "Drop before_first_request")
+
+    assert find_words("before_first_request") == ["c1", "c0"]
+
+
+def test_rare_word_is_better_than_a_common_one(conn) -> None:
+    # The common word is repeated, so without the weights these records would come first.
+    common = ["Change the setting, change the text, change the color"] * 5
+    add_texts(conn, *common, "Use the cache in templates for faster pages")
+
+    assert find_words("Why was the cache changed?")[0] == "c5"
+
+
+def test_name_after_a_dot_is_a_separate_word(conn) -> None:
+    add_texts(conn, "Use request.cookies", "Support 2.3")
+
+    assert find_words("cookies") == ["c0"]
+    assert find_words("What changed in 2.3?") == ["c1"]
+
+
+@pytest.mark.parametrize("question", ["Почему убрали кэш?", "why?", "", "it's \\ | & !"])
+def test_question_without_common_words_finds_nothing(conn, question: str) -> None:
+    add_texts(conn, "Remove the cache")
+
+    assert find_words(question) == []
+
+
+def test_words_work_with_filters_and_skip_merges(conn) -> None:
+    add_texts(conn, "Merge pull request #7 from anna/cache", "Remove cache")
+
+    assert find_words("cache") == ["c1"]
+    assert find_words("cache", Filters(author="Boris")) == []
+
+
+def test_words_are_found_in_pull_requests(conn) -> None:
+    conn.execute(
+        "INSERT INTO pull_requests (repo_id, number, title, body, state, created_at)"
+        " VALUES (1, 7, 'Faster', 'Drop the cache', 'open', now()),"
+        " (1, 8, 'x', NULL, 'open', now())"
+    )
+
+    assert find_words("cache") == ["7"]
+
+
+def test_code_is_found_by_words_and_by_its_signature(conn) -> None:
+    conn.execute(
+        "INSERT INTO code_chunks (repo_id, path, signature, start_line, end_line, content)"
+        " VALUES (1, 'a.py', 'Shop.open_door()', 1, 2, 'pass'), (1, 'b.py', NULL, 1, 2, 'x = 1')"
+    )
+
+    results = search.search_code("How does open_door work?", by_words=True)
+
+    assert [result.path for result in results] == ["a.py"]

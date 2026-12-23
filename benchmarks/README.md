@@ -6,8 +6,9 @@ Questions about the search:
 2. Should the embeddings move from PostgreSQL to a separate vector database, Qdrant?
 3. Would a model trained on code find more?
 4. How well does the search find functions in the code?
+5. What does the search by words add?
 
-**Short answers:** not yet, no, no, and 7 times out of 10 when the code is cut by functions. With 8471 records the exact search in PostgreSQL takes about 26 ms and never misses a record. The model trained on code found no more than the general one. The search itself still needs work: it finds the right record for 5 questions out of 10.
+**Short answers:** not yet, no, no, and 7 times out of 10 when the code is cut by functions, and exact names. With 8471 records the exact search in PostgreSQL takes about 26 ms and never misses a record. The model trained on code found no more than the general one. The search itself still needs work: it finds the right record for 5 questions out of 10.
 
 ## Setup of the speed benchmarks
 
@@ -89,6 +90,23 @@ Ten questions in Russian about how Flask works, written without function names. 
 - Without tests and examples 8 functions are found instead of 7. The difference is too small to hide them.
 - The first question may be judged too strictly: only `Flask.url_for` is expected, but the search finds the function `url_for` that calls it.
 
+## Search by words
+
+The search by words uses the full-text search of PostgreSQL. Without weights all words are equal. With weights a rare word counts more, as in the BM25 formula.
+
+| Found | By meaning | By words, no weights | By words, weights |
+|---|---|---|---|
+| Records with 12 exact names, first 10 | 42 of 46 | 41 of 46 | **45 of 46** |
+| History, questions in Russian, first 10 | **5 of 10** | 1 of 10 | 1 of 10 |
+| History, questions in English, first 10 | **5 of 10** | 3 of 10 | 2 of 10 |
+| Whole functions, questions in Russian, first 5 | **7 of 10** | 0 of 10 | 0 of 10 |
+| Whole functions, questions in English, first 5 | **7 of 10** | 5 of 10 | 5 of 10 |
+
+- Without weights, records with the common word "change" push out records with the name.
+- The code is in English, so questions in Russian share almost no words with it.
+- The two ways find different things: `find_best_app` is found only by words.
+- The project uses the weights. The column without them cannot be repeated with the current code.
+
 ## Run
 
 The database must be filled with `archaeologist sync` and `archaeologist index`, and Ollama must be running. The benchmarks only read the database: `hnsw.py` works in a temporary one, `qdrant.py` in a temporary container, `search_quality.py` keeps the embeddings of the second model in a file.
@@ -101,10 +119,11 @@ uv run --env-file .env python benchmarks/qdrant.py
 docker rm -f -v qdrant-bench
 ```
 
-The search in code needs the path to a copy of Flask to know where the functions are:
+The benchmarks of the code and of the search by words need the path to a copy of Flask to know where the functions are:
 
 ```bash
 uv run --env-file .env python benchmarks/code_quality.py path/to/flask
+uv run --env-file .env python benchmarks/word_search.py path/to/flask
 ```
 
 The code model needs one missing setting before Ollama can calculate embeddings with it. Download one of the `F16` files from [its page](https://huggingface.co/jinaai/jina-code-embeddings-0.5b-GGUF), then:

@@ -35,6 +35,7 @@ erDiagram
         vector embedding
         text embedding_hash
         text embedding_model
+        tsvector words
     }
     files_changed {
         bigint repo_id PK, FK
@@ -56,6 +57,7 @@ erDiagram
         vector embedding
         text embedding_hash
         text embedding_model
+        tsvector words
     }
     issues {
         bigint repo_id PK, FK
@@ -94,6 +96,7 @@ erDiagram
         vector embedding
         text embedding_hash
         text embedding_model
+        tsvector words
     }
 ```
 
@@ -126,6 +129,7 @@ erDiagram
 - **A renamed file is two rows:** the old path is deleted and the new one is added.
 - **`embedding` is a list of 1024 numbers that represents the meaning of the text.** It needs the pgvector extension. The size must match the embedding model, and only vectors made by the same model can be compared: the database checks the size but cannot check the model. It is empty until `archaeologist index` calculates it.
 - **`embedding_hash` and `embedding_model` tell what the embedding was made from:** the SHA-256 hash of the text and the name of the model. An embedding is calculated again only when one of them changes. The text is the message of a commit, or the title and description of a pull request, up to 8000 characters.
+- **`words` is the text prepared for the search by words.** The database fills it with the function `search_words`: common words are dropped, endings are cut off, and names with an underscore are kept whole next to their parts. It changes together with the text.
 - **`code_chunks` holds only the current code**, from the last commit of the local copy. `repo_id`, `path` and `start_line` are unique together. `signature` is the name with the parameters, such as `Flask.url_for(self, ...)`, or a class with its parents for the code between its methods. It is empty for the code outside functions and classes. A function that only moved to other lines keeps its embedding. When its text changes, the embedding is removed until the next `archaeologist index`. The embedding is made from the path, the signature and the text.
 - **Empty values.** `added`, `deleted` and `diff` are empty for binary files, `merged_at` for pull requests that were not merged, `closed_at` for open issues, `body` when there is no text, and `author` in GitHub data when the account was deleted.
 

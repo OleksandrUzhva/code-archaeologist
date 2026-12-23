@@ -1,12 +1,12 @@
 [
-  {"russian": "Как получить адрес страницы по имени её функции?", "path": "src/flask/app.py", "functions": ["Flask.url_for"]},
-  {"russian": "Как показать пользователю одноразовое сообщение на следующей странице?", "path": "src/flask/helpers.py", "functions": ["flash", "get_flashed_messages"]},
-  {"russian": "Как безопасно отдать файл из папки, чтобы нельзя было выйти за её пределы?", "path": "src/flask/helpers.py", "functions": ["send_from_directory"]},
-  {"russian": "Как решается, нужно ли заново отправлять cookie с сессией?", "path": "src/flask/sessions.py", "functions": ["SessionInterface.should_set_cookie"]},
-  {"russian": "Как загрузить настройки из переменных окружения с общим началом имени?", "path": "src/flask/config.py", "functions": ["Config.from_prefixed_env"]},
-  {"russian": "Как сессия пользователя записывается в cookie?", "path": "src/flask/sessions.py", "functions": ["SecureCookieSessionInterface.save_session"]},
-  {"russian": "Как то, что вернула функция страницы, превращается в ответ сервера?", "path": "src/flask/app.py", "functions": ["Flask.make_response"]},
-  {"russian": "Как асинхронная функция запускается в обычном коде?", "path": "src/flask/app.py", "functions": ["Flask.async_to_sync", "Flask.ensure_sync"]},
-  {"russian": "Как команда находит приложение в файле, если его имя не указано?", "path": "src/flask/cli.py", "functions": ["find_best_app"]},
-  {"russian": "Как обрабатывается ошибка, которую никто не поймал?", "path": "src/flask/app.py", "functions": ["Flask.handle_exception"]}
+  {"russian": "Как получить адрес страницы по имени её функции?", "english": "How to get the address of a page by the name of its function?", "path": "src/flask/app.py", "functions": ["Flask.url_for"]},
+  {"russian": "Как показать пользователю одноразовое сообщение на следующей странице?", "english": "How to show a one-time message to the user on the next page?", "path": "src/flask/helpers.py", "functions": ["flash", "get_flashed_messages"]},
+  {"russian": "Как безопасно отдать файл из папки, чтобы нельзя было выйти за её пределы?", "english": "How to safely send a file from a folder so that nobody can leave the folder?", "path": "src/flask/helpers.py", "functions": ["send_from_directory"]},
+  {"russian": "Как решается, нужно ли заново отправлять cookie с сессией?", "english": "How is it decided whether the session cookie must be sent again?", "path": "src/flask/sessions.py", "functions": ["SessionInterface.should_set_cookie"]},
+  {"russian": "Как загрузить настройки из переменных окружения с общим началом имени?", "english": "How to load settings from environment variables whose names start the same way?", "path": "src/flask/config.py", "functions": ["Config.from_prefixed_env"]},
+  {"russian": "Как сессия пользователя записывается в cookie?", "english": "How is the user session written to a cookie?", "path": "src/flask/sessions.py", "functions": ["SecureCookieSessionInterface.save_session"]},
+  {"russian": "Как то, что вернула функция страницы, превращается в ответ сервера?", "english": "How is the value returned by a page function turned into a server response?", "path": "src/flask/app.py", "functions": ["Flask.make_response"]},
+  {"russian": "Как асинхронная функция запускается в обычном коде?", "english": "How is an asynchronous function run in ordinary code?", "path": "src/flask/app.py", "functions": ["Flask.async_to_sync", "Flask.ensure_sync"]},
+  {"russian": "Как команда находит приложение в файле, если его имя не указано?", "english": "How does the command find the application in a file if its name is not given?", "path": "src/flask/cli.py", "functions": ["find_best_app"]},
+  {"russian": "Как обрабатывается ошибка, которую никто не поймал?", "english": "How is an error that nobody caught handled?", "path": "src/flask/app.py", "functions": ["Flask.handle_exception"]}
 ]

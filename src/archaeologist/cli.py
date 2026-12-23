@@ -43,6 +43,9 @@ def main() -> None:
     command.add_argument(
         "--code", action="store_true", help="search the current code instead, without filters"
     )
+    command.add_argument(
+        "--words", action="store_true", help="search for the words of the question, not the meaning"
+    )
     command.set_defaults(run=run_search)
 
     command = commands.add_parser("ask", help="answer a question from the saved history")
@@ -106,30 +109,34 @@ def run_search(args: argparse.Namespace) -> None:
     if args.code:
         if filters != Filters():
             sys.exit("The filters do not work with --code")
-        return run_search_code(args.question)
+        return run_search_code(args.question, args.words)
     try:
-        results = search(args.question, filters)
+        results = search(args.question, filters, args.words)
     except httpx2.HTTPError as error:
         sys.exit(f"The embedding model is unavailable: {error}")
+    if not results and args.words:
+        sys.exit("No commits or pull requests have these words and match the filters")
     if not results and filters != Filters():
         sys.exit("No commits or pull requests match the filters")
     if not results:
         sys.exit("There is nothing to search in. Run: archaeologist index")
     for number, result in enumerate(results, start=1):
-        print(f"{number:2}. {result.distance:.2f}  {result.date:%Y-%m-%d}  {result.title}")
+        print(f"{number:2}. {result.score:.2f}  {result.date:%Y-%m-%d}  {result.title}")
         print(f"    {result.url}")
 
 
-def run_search_code(question: str) -> None:
+def run_search_code(question: str, by_words: bool) -> None:
     try:
-        results = search_code(question)
+        results = search_code(question, by_words)
     except httpx2.HTTPError as error:
         sys.exit(f"The embedding model is unavailable: {error}")
+    if not results and by_words:
+        sys.exit("No code has these words")
     if not results:
         sys.exit("There is no code to search in. Run: archaeologist sync, then archaeologist index")
     for number, result in enumerate(results, start=1):
         lines = f"{result.start_line}-{result.end_line}"
-        print(f"{number:2}. {result.distance:.2f}  {result.path}, lines {lines}")
+        print(f"{number:2}. {result.score:.2f}  {result.path}, lines {lines}")
         print(f"    {result.signature or 'code outside functions'}")
         print(f"    {result.url}")
 

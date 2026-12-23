@@ -57,7 +57,7 @@ def test_search_prints_results_with_links(monkeypatch, capsys):
     result = Result(
         "commit", "pallets/flask", "abc", datetime(2020, 5, 1), "Remove cache\n\nWhy", 0.274
     )
-    monkeypatch.setattr(cli, "search", lambda question, filters: [result])
+    monkeypatch.setattr(cli, "search", lambda question, filters, words: [result])
 
     run(monkeypatch, "search", "почему убрали кэш?")
 
@@ -67,7 +67,7 @@ def test_search_prints_results_with_links(monkeypatch, capsys):
 
 
 def test_search_without_embeddings_suggests_to_run_index(monkeypatch):
-    monkeypatch.setattr(cli, "search", lambda question, filters: [])
+    monkeypatch.setattr(cli, "search", lambda question, filters, words: [])
 
     with pytest.raises(SystemExit, match="Run: archaeologist index"):
         run(monkeypatch, "search", "why?")
@@ -93,7 +93,7 @@ def test_database_errors_give_clear_messages(monkeypatch, name, args, error, mes
 
 def test_search_passes_the_filters(monkeypatch):
     calls = []
-    monkeypatch.setattr(cli, "search", lambda question, filters: calls.append(filters) or [])
+    monkeypatch.setattr(cli, "search", lambda question, filters, words: calls.append(filters) or [])
     options = ["--author", "Anna", "--since", "2021-01-01", "--until", "2021-12-31"]
 
     with pytest.raises(SystemExit, match="match the filters"):
@@ -142,7 +142,7 @@ def test_ask_explains_that_the_model_is_unavailable(monkeypatch):
 
 def test_search_prints_code_with_links(monkeypatch, capsys):
     result = CodeResult("pallets/flask", "src/app.py", "load(path)", 51, 100, "x = 1", 0.314)
-    monkeypatch.setattr(cli, "search_code", lambda question: [result])
+    monkeypatch.setattr(cli, "search_code", lambda question, words: [result])
 
     run(monkeypatch, "search", "--code", "how?")
 
@@ -159,7 +159,19 @@ def test_search_in_code_rejects_filters(monkeypatch):
 
 
 def test_search_without_code_suggests_what_to_run(monkeypatch):
-    monkeypatch.setattr(cli, "search_code", lambda question: [])
+    monkeypatch.setattr(cli, "search_code", lambda question, words: [])
 
     with pytest.raises(SystemExit, match="Run: archaeologist sync"):
         run(monkeypatch, "search", "--code", "how?")
+
+
+@pytest.mark.parametrize("args", [[], ["--code"]])
+def test_search_by_words_explains_that_nothing_was_found(monkeypatch, args):
+    calls = []
+    monkeypatch.setattr(cli, "search", lambda question, filters, words: calls.append(words) or [])
+    monkeypatch.setattr(cli, "search_code", lambda question, words: calls.append(words) or [])
+
+    with pytest.raises(SystemExit, match="have these words|has these words"):
+        run(monkeypatch, "search", "--words", *args, "how?")
+
+    assert calls == [True]

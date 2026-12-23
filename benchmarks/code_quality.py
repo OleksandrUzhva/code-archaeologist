@@ -51,7 +51,7 @@ def main() -> None:
         print(f"{question['russian']}\n  expected: {question['path']} {targets}")
         print(f"  a part at place {partial}, the whole function at place {complete}")
         for result in results:
-            print(f"    {result.distance:.2f} {result.path}:{result.start_line}-{result.end_line}")
+            print(f"    {result.score:.2f} {result.path}:{result.start_line}-{result.end_line}")
     print(f"\nIn the first {TOP}: a part {found} of {len(questions)}, whole {whole}")
     print(f"Places taken by tests and examples: {other} of {TOP * len(questions)}")
 

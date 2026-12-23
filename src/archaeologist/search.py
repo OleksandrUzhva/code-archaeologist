@@ -1,12 +1,10 @@
-"""Find commits, pull requests and code that are close to a question in meaning."""
+"""Find commits, pull requests and code by the meaning of a question or by its words."""
 
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
-import psycopg
-
 from archaeologist import db
-from archaeologist.embed import CODE_TASK, MODEL, embed_question
+from archaeologist.embed import CODE_TASK, MODEL, QUESTION_TASK, embed_question
 
 LIMIT = 10
 
@@ -16,14 +14,12 @@ MERGE_MESSAGE = "^Merge (pull request|branch|branches|remote-tracking branch|tag
 
 # The filters work before the sorting, so all the results come from the matching records.
 # A filter that is not set is NULL and lets everything through.
-#
-# <=> is a distance: the smaller it is, the closer the meaning.
-# Embeddings of another model are skipped, their numbers mean something else.
-FIND_CLOSEST = """
+# {score} and {match} depend on the way of searching, see BY_MEANING and BY_WORDS.
+FIND_HISTORY = """
     SELECT 'commit', r.name, c.sha, c.authored_at, c.message,
-           c.embedding <=> %(question)s::vector AS distance
+           {score} AS score
     FROM commits c JOIN repositories r ON r.id = c.repo_id
-    WHERE c.embedding_model = %(model)s
+    WHERE {match}
       AND NOT c.message ~ %(merge)s
       AND (%(author)s::text IS NULL OR strpos(lower(c.author), lower(%(author)s)) > 0)
       AND (%(start)s::timestamptz IS NULL OR c.authored_at >= %(start)s)
@@ -36,9 +32,9 @@ FIND_CLOSEST = """
     UNION ALL
     SELECT 'pull request', r.name, p.number::text, p.created_at,
            concat_ws(E'\\n\\n', p.title, p.body),
-           p.embedding <=> %(question)s::vector AS distance
+           {score} AS score
     FROM pull_requests p JOIN repositories r ON r.id = p.repo_id
-    WHERE p.embedding_model = %(model)s
+    WHERE {match}
       AND (%(author)s::text IS NULL OR strpos(lower(p.author), lower(%(author)s)) > 0)
       AND (%(start)s::timestamptz IS NULL OR p.created_at >= %(start)s)
       AND (%(end)s::timestamptz IS NULL OR p.created_at < %(end)s)
@@ -50,9 +46,45 @@ FIND_CLOSEST = """
             AND l.source_kind = 'commit' AND l.kind = 'part_of'
             AND (f.path = %(file)s OR starts_with(reverse(f.path), reverse('/' || %(file)s)))
       ))
-    ORDER BY distance
+    ORDER BY score {order}
     LIMIT %(limit)s
 """
+
+
+# <=> is a distance: the smaller it is, the closer the meaning.
+# Embeddings of another model are skipped, their numbers mean something else.
+BY_MEANING = {
+    "score": "embedding <=> %(question)s::vector",
+    "match": "embedding_model = %(model)s",
+    "order": "ASC",
+}
+
+# Every word of the question adds its relevance multiplied by its weight.
+# 1 makes long texts less important: they contain many words by chance.
+BY_WORDS = {
+    "score": """(
+        SELECT sum(weight * ts_rank(words, word::tsquery, 1))
+        FROM unnest(%(words)s::text[], %(weights)s::float8[]) AS question (word, weight)
+    )""",
+    # One common word is enough to be found, more words give a better place.
+    "match": "words @@ array_to_string(%(words)s::text[], ' | ')::tsquery",
+    "order": "DESC",
+}
+
+# A rare word, such as a name of a function, says more than a word from every second text.
+# This is how the BM25 formula measures the rarity.
+WEIGH_WORDS = """
+    SELECT word, ln(1 + (total - found + 0.5) / (found + 0.5))
+    FROM (
+        SELECT quote_literal(word) AS word,
+               (SELECT count(*) FROM ({texts}) AS t) AS total,
+               (SELECT count(*) FROM ({texts}) AS t
+                WHERE t.words @@ quote_literal(word)::tsquery) AS found
+        FROM unnest(tsvector_to_array(search_words(%s))) AS word
+    ) AS counts
+"""
+HISTORY_TEXTS = "SELECT words FROM commits UNION ALL SELECT words FROM pull_requests"
+CODE_TEXTS = "SELECT words FROM code_chunks"
 
 
 @dataclass
@@ -72,7 +104,9 @@ class Result:
     id: str
     date: datetime
     text: str
-    distance: float
+    # A distance for the search by meaning: smaller is better.
+    # A relevance for the search by words: bigger is better.
+    score: float
 
     @property
     def title(self) -> str:
@@ -85,39 +119,35 @@ class Result:
         return f"https://github.com/{self.repository}/{page}/{self.id}"
 
 
-def search(question: str, filters: Filters | None = None) -> list[Result]:
-    """Return the closest commits and pull requests, the best one first."""
-    embedding = str(embed_question(question))
-    with db.connect() as conn:
-        return find_closest(conn, embedding, filters or Filters())
-
-
-def find_closest(conn: psycopg.Connection, embedding: str, filters: Filters) -> list[Result]:
+def search(question: str, filters: Filters | None = None, by_words: bool = False) -> list[Result]:
+    """Return the best commits and pull requests for the question, the best one first."""
+    filters = filters or Filters()
     # The last day is included, so the end is the beginning of the next day.
     end = filters.until + timedelta(days=1) if filters.until else None
     values = {
-        "question": embedding,
-        "model": MODEL,
-        "limit": LIMIT,
         "merge": MERGE_MESSAGE,
         "author": filters.author,
         "start": start_of_day(filters.since),
         "end": start_of_day(end),
         "file": filters.file,
     }
-    return [Result(*row) for row in conn.execute(FIND_CLOSEST, values)]
+    if by_words:
+        rows = find_by_words(FIND_HISTORY, question, HISTORY_TEXTS, values)
+    else:
+        rows = find_by_meaning(FIND_HISTORY, question, QUESTION_TASK, values)
+    return [Result(*row) for row in rows]
 
 
 def start_of_day(day: date | None) -> datetime | None:
     return datetime.combine(day, time.min, UTC) if day else None
 
 
-FIND_CLOSEST_CODE = """
+FIND_CODE = """
     SELECT r.name, c.path, c.signature, c.start_line, c.end_line, c.content,
-           c.embedding <=> %(question)s::vector AS distance
+           {score} AS score
     FROM code_chunks c JOIN repositories r ON r.id = c.repo_id
-    WHERE c.embedding_model = %(model)s
-    ORDER BY distance
+    WHERE {match}
+    ORDER BY score {order}
     LIMIT %(limit)s
 """
 
@@ -130,7 +160,9 @@ class CodeResult:
     start_line: int
     end_line: int
     content: str
-    distance: float
+    # A distance for the search by meaning: smaller is better.
+    # A relevance for the search by words: bigger is better.
+    score: float
 
     @property
     def url(self) -> str:
@@ -138,12 +170,29 @@ class CodeResult:
         return f"https://github.com/{self.repository}/blob/HEAD/{self.path}#{lines}"
 
 
-def search_code(question: str) -> list[CodeResult]:
-    """Return the closest pieces of the current code, the best one first."""
-    values = {
-        "question": str(embed_question(question, CODE_TASK)),
-        "model": MODEL,
-        "limit": LIMIT,
-    }
+def search_code(question: str, by_words: bool = False) -> list[CodeResult]:
+    """Return the best pieces of the current code for the question, the best one first."""
+    if by_words:
+        rows = find_by_words(FIND_CODE, question, CODE_TEXTS, {})
+    else:
+        rows = find_by_meaning(FIND_CODE, question, CODE_TASK, {})
+    return [CodeResult(*row) for row in rows]
+
+
+def find_by_meaning(query: str, question: str, task: str, values: dict) -> list[tuple]:
+    # The model can take a while, so ask it before connecting to the database.
+    embedding = str(embed_question(question, task))
+    values = values | {"question": embedding, "model": MODEL, "limit": LIMIT}
     with db.connect() as conn:
-        return [CodeResult(*row) for row in conn.execute(FIND_CLOSEST_CODE, values)]
+        return conn.execute(query.format(**BY_MEANING), values).fetchall()
+
+
+def find_by_words(query: str, question: str, texts: str, values: dict) -> list[tuple]:
+    with db.connect() as conn:
+        weights = dict(conn.execute(WEIGH_WORDS.format(texts=texts), [question]).fetchall())
+        values = values | {
+            "words": list(weights),
+            "weights": list(weights.values()),
+            "limit": LIMIT,
+        }
+        return conn.execute(query.format(**BY_WORDS), values).fetchall()

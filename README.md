@@ -6,7 +6,7 @@ Answers the question "why was this code written this way?"
 
 Point it at a file and a line, and it reconstructs the decision from commits, pull requests, issues and discussions, then explains it with links to the sources.
 
-> **Status: early development.** Four parts work: collecting git and GitHub history into PostgreSQL, search by meaning over commits, pull requests and Python code, summaries of single commits and a first simple version of answers, both with a local model. The other features below are planned, not yet available.
+> **Status: early development.** Four parts work: collecting git and GitHub history into PostgreSQL, search by meaning and by words over commits, pull requests and Python code, summaries of single commits and a first simple version of answers, both with a local model. The other features below are planned, not yet available.
 
 ## How it will work
 
@@ -79,7 +79,7 @@ After the embeddings are calculated, ask a question in quotes. It can be in anot
 uv run --env-file .env archaeologist search "Why was support for old Python versions dropped?"
 ```
 
-The command prints the 10 closest commits and pull requests with links. The number before the date is the distance: the smaller, the closer. The search looks only at commit messages and at titles and descriptions of pull requests. Merge commits are skipped, because they repeat their pull requests. Comments are not searched yet, and an exact match, such as a function name, does not always come first.
+The command prints the 10 closest commits and pull requests with links. The number before the date is the distance: the smaller, the closer. The search looks only at commit messages and at titles and descriptions of pull requests. Merge commits are skipped, because they repeat their pull requests. Comments are not searched yet. For an exact match, such as a function name, use the search by words.
 
 Narrow the search with exact conditions, in any combination:
 
@@ -99,6 +99,17 @@ uv run --env-file .env archaeologist search --code "How is a file sent from a fo
 ```
 
 It prints the 10 closest pieces of code with links to their lines. The filters do not work here. A piece is a function, a method, or the code between them. Only pieces longer than 150 lines are cut into parts. Tests and examples are searched as well. The links open the newest version on GitHub: if the local copy is behind, the lines can differ.
+
+### Search by words
+
+The search by meaning can miss an exact name. Add `--words` to look for the words of the question instead, in the history or in the code:
+
+```bash
+uv run --env-file .env archaeologist search --words "Why was send_file_max_age_default changed?"
+uv run --env-file .env archaeologist search --code --words "stream_with_context"
+```
+
+One common word is enough to be found, and rare words weigh more. Here the number is the relevance: the bigger, the better. The words are English, so a question in another language finds only the names in it. Embeddings and Ollama are not needed.
 
 ### Ask a question
 

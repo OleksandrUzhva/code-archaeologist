@@ -6,7 +6,7 @@ Answers the question "why was this code written this way?"
 
 Point it at a file and a line, and it reconstructs the decision from commits, pull requests, issues and discussions, then explains it with links to the sources.
 
-> **Status: early development.** Three parts work: collecting git and GitHub history into PostgreSQL, search by meaning over commits and pull requests, and summaries of single commits with a local model. The other features below are planned, not yet available.
+> **Status: early development.** Four parts work: collecting git and GitHub history into PostgreSQL, search by meaning over commits and pull requests, summaries of single commits and a first simple version of answers, both with a local model. The other features below are planned, not yet available.
 
 ## How it will work
 
@@ -89,6 +89,18 @@ uv run --env-file .env archaeologist search "What changed in error handling?" \
 - `--author` is a part of the name. Commits have the name from git and pull requests have the GitHub login, so one person can have two names.
 - `--since` and `--until` are the first and the last day in UTC. The date of a pull request is the day it was opened.
 - `--file` is a file name or the end of a path. The files of a pull request are taken from its commits, so pull requests whose commits are not in the database are not found.
+
+### Ask a question
+
+An early version. Requires both models, `qwen3-embedding:0.6b` and `qwen3:4b`, and calculated embeddings:
+
+```bash
+uv run --env-file .env archaeologist ask "Why was support for old Python versions dropped?"
+```
+
+The command finds the 5 closest commits and pull requests, gives them to the model and prints its answer with links to these records. Only the first 1500 characters of a record are used. Do not trust the answer without checking: when the search misses the right record, the model often makes up an explanation from the wrong ones. The links show what the model was given, not what proves the answer.
+
+The date of a pull request is the day it was opened, and the model is not told whether it was merged, so answers about dates can be wrong.
 
 ### Summarize commits
 

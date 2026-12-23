@@ -7,6 +7,7 @@ from datetime import date
 import httpx2
 import psycopg
 
+from archaeologist.answer import answer_question
 from archaeologist.github import RateLimitError
 from archaeologist.index import index
 from archaeologist.search import Filters, search
@@ -40,6 +41,10 @@ def main() -> None:
     command.add_argument("--until", type=parse_date, metavar="DATE", help="last day, YYYY-MM-DD")
     command.add_argument("--file", help="changed file: a name or the end of a path")
     command.set_defaults(run=run_search)
+
+    command = commands.add_parser("ask", help="answer a question from the saved history")
+    command.add_argument("question", help="question in any language, in quotes")
+    command.set_defaults(run=run_ask)
 
     args = parser.parse_args()
     try:
@@ -106,3 +111,17 @@ def run_search(args: argparse.Namespace) -> None:
     for number, result in enumerate(results, start=1):
         print(f"{number:2}. {result.distance:.2f}  {result.date:%Y-%m-%d}  {result.title}")
         print(f"    {result.url}")
+
+
+def run_ask(args: argparse.Namespace) -> None:
+    try:
+        text, results = answer_question(args.question)
+    except httpx2.HTTPError as error:
+        sys.exit(f"The model is unavailable: {error}")
+    except (ValueError, RuntimeError) as error:
+        sys.exit(f"The model gave no usable answer: {error}")
+    if not results:
+        sys.exit("There is nothing to search in. Run: archaeologist index")
+    print(f"{text}\n\nThe model was given these records:")
+    for number, result in enumerate(results, start=1):
+        print(f"{number}. {result.title}\n   {result.url}")

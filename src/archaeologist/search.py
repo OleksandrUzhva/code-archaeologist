@@ -34,7 +34,8 @@ FIND_CLOSEST = """
             AND (f.path = %(file)s OR starts_with(reverse(f.path), reverse('/' || %(file)s)))
       ))
     UNION ALL
-    SELECT 'pull request', r.name, p.number::text, p.created_at, p.title,
+    SELECT 'pull request', r.name, p.number::text, p.created_at,
+           concat_ws(E'\\n\\n', p.title, p.body),
            p.embedding <=> %(question)s::vector AS distance
     FROM pull_requests p JOIN repositories r ON r.id = p.repo_id
     WHERE p.embedding_model = %(model)s

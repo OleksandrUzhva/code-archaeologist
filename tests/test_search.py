@@ -176,3 +176,17 @@ def test_merge_commits_are_skipped(conn) -> None:
         conn.execute("UPDATE commits SET message = %s WHERE sha = %s", [message, sha])
 
     assert find(Filters()) == ["d"]
+
+
+def test_pull_request_has_its_description(conn) -> None:
+    conn.execute(
+        "INSERT INTO pull_requests (repo_id, number, title, body, state, created_at,"
+        " embedding, embedding_model)"
+        " VALUES (1, 7, 'Faster', 'It was slow', 'open', now(), %s::vector, %s)",
+        [str(vector(1)), MODEL],
+    )
+
+    [result] = search.search("Why?")
+
+    assert result.title == "Faster"
+    assert result.text == "Faster\n\nIt was slow"

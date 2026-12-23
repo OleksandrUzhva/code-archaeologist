@@ -107,3 +107,34 @@ def test_wrong_date_gives_clear_message(monkeypatch, capsys):
         run(monkeypatch, "search", "why?", "--since", "2021")
 
     assert "2021 is not a date like 2021-12-31" in capsys.readouterr().err
+
+
+def test_ask_prints_the_answer_and_the_records(monkeypatch, capsys):
+    result = Result(
+        "pull request", "pallets/flask", "7", datetime(2020, 5, 1), "Faster\n\nWhy", 0.2
+    )
+    monkeypatch.setattr(cli, "answer_question", lambda question: ("It was slow", [result]))
+
+    run(monkeypatch, "ask", "why?")
+
+    assert capsys.readouterr().out == (
+        "It was slow\n\nThe model was given these records:\n"
+        "1. Faster\n   https://github.com/pallets/flask/pull/7\n"
+    )
+
+
+def test_ask_without_records_suggests_to_run_index(monkeypatch):
+    monkeypatch.setattr(cli, "answer_question", lambda question: ("", []))
+
+    with pytest.raises(SystemExit, match="Run: archaeologist index"):
+        run(monkeypatch, "ask", "why?")
+
+
+def test_ask_explains_that_the_model_is_unavailable(monkeypatch):
+    def fail(question):
+        raise httpx2.ConnectError("refused")
+
+    monkeypatch.setattr(cli, "answer_question", fail)
+
+    with pytest.raises(SystemExit, match="The model is unavailable: refused"):
+        run(monkeypatch, "ask", "why?")

@@ -1,5 +1,6 @@
 """Collect the texts that the model reads before it answers a question."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 import psycopg
@@ -47,10 +48,19 @@ class Source:
     text: str
 
 
-def collect(question: str) -> list[Source]:
-    """Find the history and the code for the question, the most useful texts first."""
-    found = search(question, limit=MAX_FOUND)
-    code = [describe_code(piece) for piece in search_code(question, limit=MAX_CODE)]
+# The queries already put the right records first. The reranker made the order worse, because it
+# compares English records with the question, which can be in another language.
+WAY = "both"
+
+
+def collect(question: str, queries: Iterable[str] = ()) -> list[Source]:
+    """Find the history and the code for the question, the most useful texts first.
+
+    The queries are the same question in other words.
+    """
+    found = search(question, way=WAY, limit=MAX_FOUND, queries=queries)
+    pieces = search_code(question, way=WAY, limit=MAX_CODE, queries=queries)
+    code = [describe_code(piece) for piece in pieces]
     with db.connect() as conn:
         records = remove_repeats(conn, found)[:MAX_RECORDS]
         history = describe_history(conn, records)

@@ -9,8 +9,9 @@ Questions about the search:
 5. What does the search by words add?
 6. Are the two searches better together?
 7. Is the reranker worth its time?
+8. Does it help to rewrite the question into search queries?
 
-**Short answers:** not yet, no, no, and 7 times out of 10 when the code is cut by functions, exact names, yes, but not in everything, and yes. With 8471 records the exact search in PostgreSQL takes about 26 ms and never misses a record. The model trained on code found no more than the general one. The search by meaning finds the right record for 5 questions out of 10, all the parts together for 7 or 8.
+**Short answers:** not yet, no, no, and 7 times out of 10 when the code is cut by functions, exact names, yes, but not in everything, yes for a plain search, and a lot, but the result is flattering. With 8471 records the exact search in PostgreSQL takes about 26 ms and never misses a record. The model trained on code found no more than the general one. The search by meaning finds the right record for 5 questions out of 10, all the parts together for 7 or 8.
 
 ## Setup of the speed benchmarks
 
@@ -147,6 +148,29 @@ The first 50 results of each search are joined with Reciprocal Rank Fusion: a re
 - It does not push tests and examples out: they still take 14 of the first 50 places for questions in Russian.
 - The time is the median on a GTX 1650 Ti with 4 GB. When another model has to leave the video memory first, a search takes longer.
 
+## Queries written by a model
+
+A model turns a question in Russian into up to three queries in English. The search looks for the question and for all the queries and joins the lists. The numbers are the right records and whole functions in the first 5 results.
+
+| Queries | Reranker | History | Code |
+|---|---|---|---|
+| none | no | 4 of 10 | 7 of 10 |
+| none | yes | 6 of 10 | 9 of 10 |
+| Claude Sonnet | no | **10 of 10** | **10 of 10** |
+| Claude Sonnet | yes | 9 of 10 | 7 of 10 |
+| `qwen3:4b` | no | 6 of 10 | 9 of 10 |
+| `qwen3:4b` | yes | 5 of 10 | 7 of 10 |
+
+**10 of 10 is not what to expect from another project:**
+
+- Claude seems to remember Flask. It writes exact names, such as `SESSION_COOKIE_PARTITIONED`, that are not in the questions. It cannot do this for a private repository.
+- The same ten questions were used to choose the settings, and ten questions are few.
+
+Other results:
+
+- Wrong queries do harm. With `qwen3:4b` the first 50 candidates have the right record of the history for 6 questions instead of 8, because the lists of wrong queries push it out.
+- With the queries the reranker made the order worse in all four comparisons. It compares English records with the question in Russian, while the queries are already in the words of the project. So `ask` works without it.
+
 ## Run
 
 The database must be filled with `archaeologist sync` and `archaeologist index`, and Ollama must be running. The benchmarks only read the database: `hnsw.py` works in a temporary one, `qdrant.py` in a temporary container, `search_quality.py` keeps the embeddings of the second model in a file.
@@ -159,11 +183,12 @@ uv run --env-file .env python benchmarks/qdrant.py
 docker rm -f -v qdrant-bench
 ```
 
-The benchmarks of the code and of the ways of searching need the path to a copy of Flask to know where the functions are. The second one also needs the running reranker and takes about 5 minutes:
+The benchmarks of the code and of the ways of searching need the path to a copy of Flask to know where the functions are. `word_search.py` also needs the running reranker and takes about 5 minutes. `rewriting.py` needs a signed in Claude Code, or `local` for the model in Ollama, and the running reranker only with `--best`:
 
 ```bash
 uv run --env-file .env python benchmarks/code_quality.py path/to/flask
 uv run --env-file .env python benchmarks/word_search.py path/to/flask
+uv run --env-file .env python benchmarks/rewriting.py path/to/flask
 ```
 
 The code model needs one missing setting before Ollama can calculate embeddings with it. Download one of the `F16` files from [its page](https://huggingface.co/jinaai/jina-code-embeddings-0.5b-GGUF), then:

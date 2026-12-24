@@ -369,3 +369,27 @@ def test_reranker_reads_code_with_its_path_and_signature(conn, monkeypatch) -> N
 
     assert result.signature == "load()"
     assert sent == ["a.py\nload()\npass"]
+
+
+def test_queries_add_candidates_but_the_question_stays(conn, monkeypatch) -> None:
+    add_texts(conn, "Nested blueprints", "Drop the cache", "Add a template")
+    asked = []
+    monkeypatch.setattr(
+        search.rerank, "score", lambda question, texts: asked.append(question) or [1.0] * len(texts)
+    )
+
+    results = search.search("Why was the cache dropped?", queries=["blueprints"])
+
+    assert {result.id for result in results} == {"c0", "c1"}
+    assert asked == ["Why was the cache dropped?"]
+
+
+def test_queries_add_candidates_in_code(conn) -> None:
+    conn.execute(
+        "INSERT INTO code_chunks (repo_id, path, start_line, end_line, content)"
+        " VALUES (1, 'a.py', 1, 2, 'open_door()'), (1, 'b.py', 1, 2, 'close_window()')"
+    )
+
+    results = search.search_code("open_door", "both", queries=["close_window"])
+
+    assert {result.path for result in results} == {"a.py", "b.py"}

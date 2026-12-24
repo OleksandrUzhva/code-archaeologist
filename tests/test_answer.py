@@ -35,7 +35,10 @@ def test_prompt_has_the_sources_and_then_the_question():
 
 
 def test_statement_leads_to_its_source(monkeypatch):
-    monkeypatch.setattr(answer, "collect", lambda question: SOURCES)
+    monkeypatch.setattr(answer, "rewrite", lambda question, model: ["query"])
+    monkeypatch.setattr(
+        answer, "collect", lambda question, queries: SOURCES if queries == ["query"] else []
+    )
     reply(monkeypatch, source="issue 5", quote="cache returned `old` pages", text="Старые страницы")
 
     result = answer.answer_question("Почему?")
@@ -89,7 +92,8 @@ def test_model_can_say_that_there_is_no_answer(monkeypatch):
 
 
 def test_model_is_not_asked_without_sources(monkeypatch):
-    monkeypatch.setattr(answer, "collect", lambda question: [])
+    monkeypatch.setattr(answer, "rewrite", lambda question, model: ["query"])
+    monkeypatch.setattr(answer, "collect", lambda question, queries: [])
     monkeypatch.setattr(answer, "chat", lambda *args, **kwargs: pytest.fail("the model was asked"))
 
     assert answer.answer_question("Why?") == answer.Reply([], [])

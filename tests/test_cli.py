@@ -210,7 +210,7 @@ def test_search_uses_the_best_way_by_default(monkeypatch):
 
 @pytest.mark.parametrize(
     "name, args",
-    [("search", ["search"]), ("search_code", ["search", "--code"]), ("answer_question", ["ask"])],
+    [("search", ["search"]), ("search_code", ["search", "--code"])],
 )
 def test_missing_reranker_is_explained(monkeypatch, name, args):
     def fail(*_):

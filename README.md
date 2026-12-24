@@ -87,7 +87,7 @@ Then start it in a separate terminal and keep it open:
 scripts/start_reranker.sh ~/models/bge-reranker-v2-m3-Q8_0.gguf
 ```
 
-Without it `ask` does not work, and `search` needs `--by both`, `--by meaning` or `--by words`.
+Only `search` uses it. Without the reranker, search with `--by both`, `--by meaning` or `--by words`.
 
 ### Search
 
@@ -134,7 +134,7 @@ uv run --env-file .env archaeologist search --code --by meaning "How is a file s
 
 ### Ask a question
 
-An early version. Requires calculated embeddings, the running reranker and [Claude Code](https://code.claude.com/docs) signed in with your own Claude subscription:
+An early version. Requires calculated embeddings and [Claude Code](https://code.claude.com/docs) signed in with your own Claude subscription:
 
 ```bash
 uv run --env-file .env archaeologist ask "Why was before_first_request removed?"
@@ -149,12 +149,14 @@ It cost a function call before every request for something that happens only onc
 
 If the sources do not have the answer, the command says so and shows the closest records.
 
-The model gets up to 8 commits and pull requests with their state, the issues they close and up to 2 functions from the current code. It can refer only to these sources, and the program checks that every quote is really there. **A real quote does not prove that the conclusion is right**, so open the source before you rely on the answer.
+First the model turns the question into up to three search queries in the terms of the project: a user asks about "sections of a site", and the history calls them blueprints. The question itself is searched for as well, in case the queries are wrong.
+
+Then the model gets up to 8 commits and pull requests with their state, the issues they close and up to 2 functions from the current code. It can refer only to these sources, and the program checks that every quote is really there. **A real quote does not prove that the conclusion is right**, so open the source before you rely on the answer.
 
 Choose who answers:
 
 - `--model claude` is the default. The question and the sources, including parts of the code, are sent to Anthropic, and every question uses the limits of your subscription. Claude gets no tools and can only answer.
-- `--model local` uses `qwen3:4b` in Ollama. Nothing leaves your computer, but the answers are weaker: the small model can miss the answer or make one up.
+- `--model local` uses `qwen3:4b` in Ollama. Nothing leaves your computer, but the answers are weaker: the small model writes worse queries, can miss the answer or make one up.
 
 ### Summarize commits
 
@@ -174,7 +176,7 @@ For every commit it prints the type of change, what changed, the reason, the con
 - [x] Structured commit summaries with an LLM
 - [x] Git and GitHub data sync
 - [x] Semantic search over commits and PRs
-- [ ] Answers with citations: code chunking, hybrid search, reranking
+- [x] Answers with citations: code chunking, hybrid search, reranking
 - [ ] Quality evaluation: retrieval and answer metrics
 - [ ] Investigation agent with tools
 - [ ] Link graph between commits, PRs and issues

@@ -1,7 +1,7 @@
 """Find commits, pull requests and code by the meaning of a question or by its words."""
 
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 
@@ -161,14 +161,26 @@ class CodeResult:
 
 
 def search(
-    question: str, filters: Filters | None = None, way: str = "best", limit: int = LIMIT
+    question: str,
+    filters: Filters | None = None,
+    way: str = "best",
+    limit: int = LIMIT,
+    queries: Iterable[str] = (),
 ) -> list[Result]:
-    """Return the best commits and pull requests for the question, the best one first."""
+    """Return the best commits and pull requests for the question, the best one first.
+
+    The queries say the same in other words. They only add candidates to the ways best and both,
+    the reranker always compares the records with the question itself.
+    """
     if way == "best":
-        found = search(question, filters, "both", CANDIDATES)
+        found = search(question, filters, "both", CANDIDATES, queries)
         return sort_by_answer(question, found, [result.text for result in found])[:limit]
     if way == "both":
-        lists = [search(question, filters, one, CANDIDATES) for one in ("meaning", "words")]
+        lists = [
+            search(text, filters, one, CANDIDATES)
+            for text in [question, *queries]
+            for one in ("meaning", "words")
+        ]
         return join_lists(lists, lambda result: (result.repository, result.kind, result.id))[:limit]
 
     filters = filters or Filters()
@@ -220,14 +232,20 @@ def start_of_day(day: date | None) -> datetime | None:
     return datetime.combine(day, time.min, UTC) if day else None
 
 
-def search_code(question: str, way: str = "best", limit: int = LIMIT) -> list[CodeResult]:
-    """Return the best pieces of the current code for the question, the best one first."""
+def search_code(
+    question: str, way: str = "best", limit: int = LIMIT, queries: Iterable[str] = ()
+) -> list[CodeResult]:
+    """Return the best pieces of the current code, the queries work as in search."""
     if way == "best":
-        found = search_code(question, "both", CANDIDATES)
+        found = search_code(question, "both", CANDIDATES, queries)
         texts = [f"{code.path}\n{code.signature or ''}\n{code.content}" for code in found]
         return sort_by_answer(question, found, texts)[:limit]
     if way == "both":
-        lists = [search_code(question, one, CANDIDATES) for one in ("meaning", "words")]
+        lists = [
+            search_code(text, one, CANDIDATES)
+            for text in [question, *queries]
+            for one in ("meaning", "words")
+        ]
         joined = join_lists(lists, lambda code: (code.repository, code.path, code.start_line))
         return joined[:limit]
 

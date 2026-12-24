@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from archaeologist.context import Source, collect
 from archaeologist.llm import DEFAULT_MODEL, chat
+from archaeologist.rewrite import rewrite
 
 PROMPT_FILE = Path(__file__).parent / "prompts" / "answer_question.md"
 
@@ -47,7 +48,7 @@ class Reply:
 
 def answer_question(question: str, model: str = DEFAULT_MODEL) -> Reply:
     """Collect the sources for the question and answer from them."""
-    sources = collect(question)
+    sources = collect(question, rewrite(question, model))
     if not sources:
         return Reply([], [])
     return Reply(answer_from(question, sources, model), sources)

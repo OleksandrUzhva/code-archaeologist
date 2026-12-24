@@ -40,8 +40,8 @@ def make(kind: str, id_: str, text: str = "Faster start") -> Result:
 
 
 def collect(monkeypatch, *found: Result, code: tuple = ()) -> list[Source]:
-    monkeypatch.setattr(context, "search", lambda question, limit: list(found))
-    monkeypatch.setattr(context, "search_code", lambda question, limit: list(code))
+    monkeypatch.setattr(context, "search", lambda question, way, limit, queries: list(found))
+    monkeypatch.setattr(context, "search_code", lambda question, way, limit, queries: list(code))
     return context.collect("Why?")
 
 

@@ -8,8 +8,11 @@ import httpx2
 import psycopg
 
 from archaeologist.answer import answer_question
+from archaeologist.claude import ClaudeError
+from archaeologist.context import Source
 from archaeologist.github import RateLimitError
 from archaeologist.index import index
+from archaeologist.llm import DEFAULT_MODEL, MODELS
 from archaeologist.rerank import RerankerError
 from archaeologist.search import WAYS, Filters, search, search_code
 from archaeologist.summarize import summarize_all
@@ -54,6 +57,12 @@ def main() -> None:
 
     command = commands.add_parser("ask", help="answer a question from the saved history")
     command.add_argument("question", help="question in any language, in quotes")
+    command.add_argument(
+        "--model",
+        choices=MODELS,
+        default=DEFAULT_MODEL,
+        help="Claude with your subscription (default) or the local model",
+    )
     command.set_defaults(run=run_ask)
 
     args = parser.parse_args()
@@ -153,13 +162,32 @@ def run_search_code(question: str, way: str) -> None:
 
 def run_ask(args: argparse.Namespace) -> None:
     try:
-        text, sources = answer_question(args.question)
+        reply = answer_question(args.question, args.model)
+    except ClaudeError as error:
+        sys.exit(
+            f"Claude is unavailable: {error}. "
+            "To use the local model: archaeologist ask --model local"
+        )
     except httpx2.HTTPError as error:
         sys.exit(f"The model is unavailable: {error}")
     except (ValueError, RuntimeError) as error:
         sys.exit(f"The model gave no usable answer: {error}")
-    if not sources:
+    if not reply.sources:
         sys.exit("There is nothing to search in. Run: archaeologist index")
-    print(f"{text}\n\nThe model was given these sources:")
-    for source in sources:
+    if not reply.statements:
+        print("The history that was found does not answer this question.\n\nThe closest sources:")
+        print_links(reply.sources)
+        return
+    for statement in reply.statements:
+        print(f"{statement.text} [{statement.source.label}]")
+        print(f'  "{statement.quote}"')
+        if not statement.quote_found:
+            print("  WARNING: this quote is not in the source, do not trust the statement")
+    print("\nSources:")
+    print_links([statement.source for statement in reply.statements])
+
+
+def print_links(sources: list[Source]) -> None:
+    # Several statements can have the same source, a dictionary leaves only one of each.
+    for source in {source.label: source for source in sources}.values():
         print(f"- {source.label}: {source.title}\n  {source.url}")

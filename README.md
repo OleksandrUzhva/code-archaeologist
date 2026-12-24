@@ -6,7 +6,7 @@ Answers the question "why was this code written this way?"
 
 Point it at a file and a line, and it reconstructs the decision from commits, pull requests, issues and discussions, then explains it with links to the sources.
 
-> **Status: early development.** Four parts work: collecting git and GitHub history into PostgreSQL, search by meaning and by words over commits, pull requests and Python code, summaries of single commits and a first simple version of answers, both with a local model. The other features below are planned, not yet available.
+> **Status: early development.** Four parts work: collecting git and GitHub history into PostgreSQL, search by meaning and by words over commits, pull requests and Python code, summaries of single commits with a local model, and a first version of answers with quotes from the sources. The other features below are planned, not yet available.
 
 ## How it will work
 
@@ -134,22 +134,27 @@ uv run --env-file .env archaeologist search --code --by meaning "How is a file s
 
 ### Ask a question
 
-An early version. Requires calculated embeddings, the running reranker and both Ollama models, `qwen3-embedding:0.6b` and `qwen3:4b`:
+An early version. Requires calculated embeddings, the running reranker and [Claude Code](https://code.claude.com/docs) signed in with your own Claude subscription:
 
 ```bash
-uv run --env-file .env archaeologist ask "Why was support for old Python versions dropped?"
+uv run --env-file .env archaeologist ask "Why was before_first_request removed?"
 ```
 
-The command collects sources for the question, gives them to the model and prints its answer with links to these sources:
+The answer consists of up to three statements. Each has a source, a quote from it and a link:
 
-- up to 8 commits and pull requests. If a pull request is found together with its commit, only the pull request is used;
-- the state of every pull request: merged and when, closed without merging, or still open;
-- the issues that they close, because the reason is often written there;
-- up to 2 functions from the current code.
+```text
+It cost a function call before every request for something that happens only once. [issue 4605]
+  "It incurs a function call before _every_ request, for something that only happens once."
+```
 
-Everything has to fit into the small window of the local model, so long texts are cut and some sources can be left out.
+If the sources do not have the answer, the command says so and shows the closest records.
 
-Do not trust the answer without checking. The small model can misread the right sources, make up an explanation from the wrong ones, or not answer at all. The links show what the model was given, not what proves the answer.
+The model gets up to 8 commits and pull requests with their state, the issues they close and up to 2 functions from the current code. It can refer only to these sources, and the program checks that every quote is really there. **A real quote does not prove that the conclusion is right**, so open the source before you rely on the answer.
+
+Choose who answers:
+
+- `--model claude` is the default. The question and the sources, including parts of the code, are sent to Anthropic, and every question uses the limits of your subscription. Claude gets no tools and can only answer.
+- `--model local` uses `qwen3:4b` in Ollama. Nothing leaves your computer, but the answers are weaker: the small model can miss the answer or make one up.
 
 ### Summarize commits
 

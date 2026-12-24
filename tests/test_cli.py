@@ -5,6 +5,8 @@ import psycopg
 import pytest
 
 from archaeologist import cli
+from archaeologist.answer import Reply, Statement
+from archaeologist.claude import ClaudeError
 from archaeologist.context import Source
 from archaeologist.rerank import RerankerError
 from archaeologist.search import CodeResult, Filters, Result
@@ -111,27 +113,46 @@ def test_wrong_date_gives_clear_message(monkeypatch, capsys):
     assert "2021 is not a date like 2021-12-31" in capsys.readouterr().err
 
 
-def test_ask_prints_the_answer_and_the_sources(monkeypatch, capsys):
-    source = Source("PR 7", "Faster", "https://github.com/pallets/flask/pull/7", "[PR 7] Faster")
-    monkeypatch.setattr(cli, "answer_question", lambda question: ("It was slow", [source]))
+SOURCE = Source("PR 7", "Faster", "https://github.com/pallets/flask/pull/7", "[PR 7] Faster")
+LINK = "- PR 7: Faster\n  https://github.com/pallets/flask/pull/7\n"
+
+
+def test_ask_prints_statements_with_quotes_and_links(monkeypatch, capsys):
+    statements = [
+        Statement("It was slow", "slow start", SOURCE, True),
+        Statement("It is fast", "made up", SOURCE, False),
+    ]
+    monkeypatch.setattr(cli, "answer_question", lambda question, model: Reply(statements, [SOURCE]))
 
     run(monkeypatch, "ask", "why?")
 
     assert capsys.readouterr().out == (
-        "It was slow\n\nThe model was given these sources:\n"
-        "- PR 7: Faster\n  https://github.com/pallets/flask/pull/7\n"
+        'It was slow [PR 7]\n  "slow start"\n'
+        'It is fast [PR 7]\n  "made up"\n'
+        "  WARNING: this quote is not in the source, do not trust the statement\n"
+        "\nSources:\n" + LINK
     )
 
 
+def test_ask_admits_that_there_is_no_answer(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "answer_question", lambda question, model: Reply([], [SOURCE]))
+
+    run(monkeypatch, "ask", "why?")
+
+    output = capsys.readouterr().out
+    assert output.startswith("The history that was found does not answer this question.")
+    assert output.endswith("The closest sources:\n" + LINK)
+
+
 def test_ask_without_records_suggests_to_run_index(monkeypatch):
-    monkeypatch.setattr(cli, "answer_question", lambda question: ("", []))
+    monkeypatch.setattr(cli, "answer_question", lambda question, model: Reply([], []))
 
     with pytest.raises(SystemExit, match="Run: archaeologist index"):
         run(monkeypatch, "ask", "why?")
 
 
 def test_ask_explains_that_the_model_is_unavailable(monkeypatch):
-    def fail(question):
+    def fail(question, model):
         raise httpx2.ConnectError("refused")
 
     monkeypatch.setattr(cli, "answer_question", fail)
@@ -201,3 +222,21 @@ def test_missing_reranker_is_explained(monkeypatch, name, args):
         SystemExit, match="reranker is unavailable: refused.*start_reranker.*--by both"
     ):
         run(monkeypatch, *args, "why?")
+
+
+@pytest.mark.parametrize(
+    "args, model",
+    [([], "claude"), (["--model", "claude"], "claude"), (["--model", "local"], "local")],
+)
+def test_ask_passes_the_model_and_explains_its_failure(monkeypatch, args, model):
+    calls = []
+
+    def fail(question, model):
+        calls.append(model)
+        raise ClaudeError("limit reached")
+
+    monkeypatch.setattr(cli, "answer_question", fail)
+
+    with pytest.raises(SystemExit, match="Claude is unavailable: limit reached"):
+        run(monkeypatch, "ask", *args, "why?")
+    assert calls == [model]

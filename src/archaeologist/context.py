@@ -74,7 +74,7 @@ def remove_repeats(conn: psycopg.Connection, found: list[Result]) -> list[Result
 
 
 def describe_history(conn: psycopg.Connection, records: list[Result]) -> list[Source]:
-    """Add to every record its state and the issues it closes."""
+    """Add the state to every record and put the issues that it closes after it."""
     sources = []
     used_issues = set()
     for record in records:
@@ -85,16 +85,18 @@ def describe_history(conn: psycopg.Connection, records: list[Result]) -> list[So
         else:
             label = f"PR {record.id}"
             state = describe_state(conn, record)
-        text = f"[{label}] {state}\n{text}"
+        sources.append(Source(label, record.title, record.url, f"[{label}] {state}\n{text}"))
 
         kind = record.kind.replace(" ", "_")
         issues = conn.execute(FIND_CLOSED_ISSUES, [record.repository, kind, record.id])
         for number, title, body in issues:
             # The same issue can belong to several records, once is enough.
-            if (record.repository, number) not in used_issues:
-                used_issues.add((record.repository, number))
-                text += f"\n[issue {number}] {title}\n{body.strip()[:MAX_ISSUE_CHARS]}"
-        sources.append(Source(label, record.title, record.url, text))
+            if (record.repository, number) in used_issues:
+                continue
+            used_issues.add((record.repository, number))
+            text = f"[issue {number}] solved by {label}\n{title}\n{body.strip()[:MAX_ISSUE_CHARS]}"
+            url = f"https://github.com/{record.repository}/issues/{number}"
+            sources.append(Source(f"issue {number}", title, url, text))
     return sources
 
 

@@ -50,13 +50,11 @@ def test_pull_request_replaces_its_commit_and_takes_its_place(conn, monkeypatch)
         monkeypatch, make("commit", "abc"), make("commit", "def"), make("pull request", "7")
     )
 
-    assert [source.label for source in sources] == ["PR 7", "commit def"]
+    assert [source.label for source in sources] == ["PR 7", "issue 5", "commit def"]
 
 
 def test_commit_stays_if_its_pull_request_is_not_found(conn, monkeypatch) -> None:
-    assert [source.label for source in collect(monkeypatch, make("commit", "abc"))] == [
-        "commit abc"
-    ]
+    assert collect(monkeypatch, make("commit", "abc"))[0].label == "commit abc"
 
 
 @pytest.mark.parametrize(
@@ -68,24 +66,25 @@ def test_commit_stays_if_its_pull_request_is_not_found(conn, monkeypatch) -> Non
     ],
 )
 def test_pull_request_has_its_state(conn, monkeypatch, number: str, state: str) -> None:
-    [source] = collect(monkeypatch, make("pull request", number))
+    source = collect(monkeypatch, make("pull request", number))[0]
 
     assert source.text.startswith(state)
 
 
-def test_closed_issue_is_added_once(conn, monkeypatch) -> None:
+def test_closed_issue_follows_its_record_once(conn, monkeypatch) -> None:
     conn.execute("DELETE FROM links WHERE kind = 'part_of'")
 
-    first, second = collect(monkeypatch, make("pull request", "7"), make("commit", "abc"))
+    sources = collect(monkeypatch, make("pull request", "7"), make("commit", "abc"))
 
-    assert first.text.endswith("Faster start\n[issue 5] Slow start\nIt takes a minute")
-    assert "issue" not in second.text
+    assert [source.label for source in sources] == ["PR 7", "issue 5", "commit abc"]
+    assert sources[1].text == "[issue 5] solved by PR 7\nSlow start\nIt takes a minute"
+    assert sources[1].url == "https://github.com/pallets/flask/issues/5"
 
 
 def test_mentioned_issue_is_not_added(conn, monkeypatch) -> None:
-    [source] = collect(monkeypatch, make("pull request", "8"))
+    sources = collect(monkeypatch, make("pull request", "8"))
 
-    assert "issue" not in source.text
+    assert [source.label for source in sources] == ["PR 8"]
 
 
 def test_code_comes_after_the_history(conn, monkeypatch) -> None:

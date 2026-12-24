@@ -140,9 +140,16 @@ An early version. Requires calculated embeddings, the running reranker and both 
 uv run --env-file .env archaeologist ask "Why was support for old Python versions dropped?"
 ```
 
-The command finds the 5 best commits and pull requests, gives them to the model and prints its answer with links to these records. Only the first 1500 characters of a record are used. Do not trust the answer without checking: when the search misses the right record, the model often makes up an explanation from the wrong ones. The links show what the model was given, not what proves the answer.
+The command collects sources for the question, gives them to the model and prints its answer with links to these sources:
 
-The date of a pull request is the day it was opened, and the model is not told whether it was merged, so answers about dates can be wrong.
+- up to 8 commits and pull requests. If a pull request is found together with its commit, only the pull request is used;
+- the state of every pull request: merged and when, closed without merging, or still open;
+- the issues that they close, because the reason is often written there;
+- up to 2 functions from the current code.
+
+Everything has to fit into the small window of the local model, so long texts are cut and some sources can be left out.
+
+Do not trust the answer without checking. The small model can misread the right sources, make up an explanation from the wrong ones, or not answer at all. The links show what the model was given, not what proves the answer.
 
 ### Summarize commits
 

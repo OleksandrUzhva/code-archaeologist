@@ -153,13 +153,13 @@ def run_search_code(question: str, way: str) -> None:
 
 def run_ask(args: argparse.Namespace) -> None:
     try:
-        text, results = answer_question(args.question)
+        text, sources = answer_question(args.question)
     except httpx2.HTTPError as error:
         sys.exit(f"The model is unavailable: {error}")
     except (ValueError, RuntimeError) as error:
         sys.exit(f"The model gave no usable answer: {error}")
-    if not results:
+    if not sources:
         sys.exit("There is nothing to search in. Run: archaeologist index")
-    print(f"{text}\n\nThe model was given these records:")
-    for number, result in enumerate(results, start=1):
-        print(f"{number}. {result.title}\n   {result.url}")
+    print(f"{text}\n\nThe model was given these sources:")
+    for source in sources:
+        print(f"- {source.label}: {source.title}\n  {source.url}")

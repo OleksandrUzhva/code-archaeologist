@@ -5,6 +5,7 @@ import psycopg
 import pytest
 
 from archaeologist import cli
+from archaeologist.context import Source
 from archaeologist.rerank import RerankerError
 from archaeologist.search import CodeResult, Filters, Result
 
@@ -110,17 +111,15 @@ def test_wrong_date_gives_clear_message(monkeypatch, capsys):
     assert "2021 is not a date like 2021-12-31" in capsys.readouterr().err
 
 
-def test_ask_prints_the_answer_and_the_records(monkeypatch, capsys):
-    result = Result(
-        "pull request", "pallets/flask", "7", datetime(2020, 5, 1), "Faster\n\nWhy", 0.2
-    )
-    monkeypatch.setattr(cli, "answer_question", lambda question: ("It was slow", [result]))
+def test_ask_prints_the_answer_and_the_sources(monkeypatch, capsys):
+    source = Source("PR 7", "Faster", "https://github.com/pallets/flask/pull/7", "[PR 7] Faster")
+    monkeypatch.setattr(cli, "answer_question", lambda question: ("It was slow", [source]))
 
     run(monkeypatch, "ask", "why?")
 
     assert capsys.readouterr().out == (
-        "It was slow\n\nThe model was given these records:\n"
-        "1. Faster\n   https://github.com/pallets/flask/pull/7\n"
+        "It was slow\n\nThe model was given these sources:\n"
+        "- PR 7: Faster\n  https://github.com/pallets/flask/pull/7\n"
     )
 
 

@@ -10,6 +10,7 @@ import psycopg
 from archaeologist.answer import answer_question
 from archaeologist.github import RateLimitError
 from archaeologist.index import index
+from archaeologist.rerank import RerankerError
 from archaeologist.search import WAYS, Filters, search, search_code
 from archaeologist.summarize import summarize_all
 from archaeologist.sync import sync
@@ -46,8 +47,8 @@ def main() -> None:
     command.add_argument(
         "--by",
         choices=WAYS,
-        default="both",
-        help="compare the meaning, look for the words of the question, or do both (default)",
+        default="best",
+        help="by meaning, by words, in both ways, or both with the reranker (best, the default)",
     )
     command.set_defaults(run=run_search)
 
@@ -60,6 +61,12 @@ def main() -> None:
         args.run(args)
     except psycopg.OperationalError as error:
         sys.exit(f"The database is unavailable: {error}")
+    except RerankerError as error:
+        sys.exit(
+            f"The reranker is unavailable: {error}. "
+            "Start it: scripts/start_reranker.sh path/to/model.gguf. "
+            "To search without it, use: archaeologist search --by both"
+        )
     except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn):
         sys.exit("The database tables are missing or outdated. Run: alembic upgrade head")
 

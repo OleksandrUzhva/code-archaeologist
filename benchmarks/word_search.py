@@ -1,4 +1,4 @@
-"""Compare the search by meaning, by words and in both ways.
+"""Compare the ways of searching.
 
 Usage: uv run --env-file .env python benchmarks/word_search.py path/to/flask
 """
@@ -44,8 +44,8 @@ def load(name: str) -> list[dict]:
 
 
 def compare_names() -> None:
-    print("Records with the name in the first 10: meaning, words, both, possible")
-    totals = [0, 0, 0, 0]
+    print(f"Records with the name in the first 10: {WAYS}, possible")
+    totals = [0] * (len(WAYS) + 1)
     with db.connect() as conn:
         for name in NAMES:
             [count] = conn.execute(COUNT_RECORDS, {"name": name, "merge": MERGE_MESSAGE}).fetchone()

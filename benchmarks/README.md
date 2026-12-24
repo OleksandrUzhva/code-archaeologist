@@ -8,8 +8,9 @@ Questions about the search:
 4. How well does the search find functions in the code?
 5. What does the search by words add?
 6. Are the two searches better together?
+7. Is the reranker worth its time?
 
-**Short answers:** not yet, no, no, and 7 times out of 10 when the code is cut by functions, exact names, and yes, but not in everything. With 8471 records the exact search in PostgreSQL takes about 26 ms and never misses a record. The model trained on code found no more than the general one. The search itself still needs work: it finds the right record for 5 questions out of 10.
+**Short answers:** not yet, no, no, and 7 times out of 10 when the code is cut by functions, exact names, yes, but not in everything, and yes. With 8471 records the exact search in PostgreSQL takes about 26 ms and never misses a record. The model trained on code found no more than the general one. The search by meaning finds the right record for 5 questions out of 10, all the parts together for 7 or 8.
 
 ## Setup of the speed benchmarks
 
@@ -126,6 +127,26 @@ The first 50 results of each search are joined with Reciprocal Rank Fusion: a re
 - A right record can lose a few places to accidental matches. One function moved from place 1 to 4 because of the word "cookie".
 - A difference of one or two questions can be a coincidence.
 
+## Reranker
+
+[bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3) reads the question together with each of the 50 candidates from both searches, up to 2000 characters of each, and sorts them.
+
+| Found | Both searches | With the reranker |
+|---|---|---|
+| History, questions in Russian, first 5 | 4 of 10 | **6 of 10** |
+| History, questions in Russian, first 10 | 5 of 10 | **7 of 10** |
+| History, questions in English, first 5 | 4 of 10 | **6 of 10** |
+| History, questions in English, first 10 | 6 of 10 | **8 of 10** |
+| Whole functions, questions in Russian, first 5 | 7 of 10 | **9 of 10** |
+| Whole functions, questions in English, first 5 | **8 of 10** | 7 of 10 |
+| Records with 12 exact names, first 10 | **44 of 46** | 43 of 46 |
+| Added time, history | | about 2 s |
+| Added time, code | | 7–9 s |
+
+- The reranker only sorts. For questions in Russian the right record is among the 50 candidates for 8 questions out of 10, so more than 8 is not possible.
+- It does not push tests and examples out: they still take 14 of the first 50 places for questions in Russian.
+- The time is the median on a GTX 1650 Ti with 4 GB. When another model has to leave the video memory first, a search takes longer.
+
 ## Run
 
 The database must be filled with `archaeologist sync` and `archaeologist index`, and Ollama must be running. The benchmarks only read the database: `hnsw.py` works in a temporary one, `qdrant.py` in a temporary container, `search_quality.py` keeps the embeddings of the second model in a file.
@@ -138,7 +159,7 @@ uv run --env-file .env python benchmarks/qdrant.py
 docker rm -f -v qdrant-bench
 ```
 
-The benchmarks of the code and of the search by words need the path to a copy of Flask to know where the functions are:
+The benchmarks of the code and of the ways of searching need the path to a copy of Flask to know where the functions are. The second one also needs the running reranker and takes about 5 minutes:
 
 ```bash
 uv run --env-file .env python benchmarks/code_quality.py path/to/flask

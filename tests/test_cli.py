@@ -5,6 +5,7 @@ import psycopg
 import pytest
 
 from archaeologist import cli
+from archaeologist.rerank import RerankerError
 from archaeologist.search import CodeResult, Filters, Result
 
 
@@ -177,11 +178,27 @@ def test_search_by_words_explains_that_nothing_was_found(monkeypatch, args):
     assert calls == ["words"]
 
 
-def test_search_uses_both_ways_by_default(monkeypatch):
+def test_search_uses_the_best_way_by_default(monkeypatch):
     calls = []
     monkeypatch.setattr(cli, "search", lambda question, filters, way: calls.append(way) or [])
 
     with pytest.raises(SystemExit):
         run(monkeypatch, "search", "why?")
 
-    assert calls == ["both"]
+    assert calls == ["best"]
+
+
+@pytest.mark.parametrize(
+    "name, args",
+    [("search", ["search"]), ("search_code", ["search", "--code"]), ("answer_question", ["ask"])],
+)
+def test_missing_reranker_is_explained(monkeypatch, name, args):
+    def fail(*_):
+        raise RerankerError("refused")
+
+    monkeypatch.setattr(cli, name, fail)
+
+    with pytest.raises(
+        SystemExit, match="reranker is unavailable: refused.*start_reranker.*--by both"
+    ):
+        run(monkeypatch, *args, "why?")

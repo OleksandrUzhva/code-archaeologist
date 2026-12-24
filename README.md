@@ -71,6 +71,24 @@ uv run --env-file .env archaeologist index
 
 The command processes the saved commits, pull requests and code. It can be repeated or interrupted safely: only new and changed texts are calculated. Only the first 8000 characters of a text are used.
 
+### Start the reranker
+
+The reranker is a small model that reads the question together with every found text and puts the best answers first. It runs in `llama-server` from [llama.cpp](https://github.com/ggml-org/llama.cpp). [Ollama](https://ollama.com) on Linux brings its own copy, and the script finds it. Download the model once (636 MB, Apache 2.0):
+
+```bash
+mkdir -p ~/models
+curl -L -o ~/models/bge-reranker-v2-m3-Q8_0.gguf \
+  https://huggingface.co/gpustack/bge-reranker-v2-m3-GGUF/resolve/main/bge-reranker-v2-m3-Q8_0.gguf
+```
+
+Then start it in a separate terminal and keep it open:
+
+```bash
+scripts/start_reranker.sh ~/models/bge-reranker-v2-m3-Q8_0.gguf
+```
+
+Without it `ask` does not work, and `search` needs `--by both`, `--by meaning` or `--by words`.
+
 ### Search
 
 After the embeddings are calculated, ask a question in quotes. It can be in another language than the commits:
@@ -79,7 +97,7 @@ After the embeddings are calculated, ask a question in quotes. It can be in anot
 uv run --env-file .env archaeologist search "Why was support for old Python versions dropped?"
 ```
 
-The command prints the 10 closest commits and pull requests with links. The search looks only at commit messages and at titles and descriptions of pull requests. Merge commits are skipped, because they repeat their pull requests. Comments are not searched yet.
+The command prints the 10 best commits and pull requests with links. The search looks only at commit messages and at titles and descriptions of pull requests. Merge commits are skipped, because they repeat their pull requests. Comments are not searched yet.
 
 Narrow the search with exact conditions, in any combination:
 
@@ -98,30 +116,31 @@ Search the current Python code instead of the history:
 uv run --env-file .env archaeologist search --code "How is a file sent from a folder safely?"
 ```
 
-It prints the 10 closest pieces of code with links to their lines. The filters do not work here. A piece is a function, a method, or the code between them. Only pieces longer than 150 lines are cut into parts. Tests and examples are searched as well. The links open the newest version on GitHub: if the local copy is behind, the lines can differ.
+It prints the 10 best pieces of code with links to their lines. The filters do not work here. A piece is a function, a method, or the code between them. Only pieces longer than 150 lines are cut into parts. Tests and examples are searched as well. The links open the newest version on GitHub: if the local copy is behind, the lines can differ.
 
 ### Choose the way of searching
 
-By default two searches work together. One compares the meaning, the other looks for the words of the question, and their results are joined into one list. `--by` turns on only one of them, in the history or in the code:
+By default two searches work together. One compares the meaning, the other looks for the words of the question. Their results are joined into one list, and the reranker chooses the best of the first 50. `--by` changes this, in the history or in the code:
 
 ```bash
 uv run --env-file .env archaeologist search --by words "Why was send_file_max_age_default changed?"
 uv run --env-file .env archaeologist search --code --by meaning "How is a file sent from a folder safely?"
 ```
 
-- `--by both` is the default. The number is the sum of points for the places in the two lists: the bigger, the better.
+- `--by best` is the default. The number is the score of the reranker: the bigger, the better. It adds about 2 seconds to a search in the history and 7–9 seconds to a search in the code on a GTX 1650 Ti.
+- `--by both` joins the two searches without the reranker. The number is the sum of points for the places in the two lists: the bigger, the better.
 - `--by meaning` understands other words and other languages, but can miss an exact name. The number is the distance: the smaller, the better.
 - `--by words` finds exact names. One common word is enough to be found, and rare words weigh more. The number is the relevance: the bigger, the better. The history of Flask is in English, so a question in another language finds only the names in it. Embeddings and Ollama are not needed.
 
 ### Ask a question
 
-An early version. Requires both models, `qwen3-embedding:0.6b` and `qwen3:4b`, and calculated embeddings:
+An early version. Requires calculated embeddings, the running reranker and both Ollama models, `qwen3-embedding:0.6b` and `qwen3:4b`:
 
 ```bash
 uv run --env-file .env archaeologist ask "Why was support for old Python versions dropped?"
 ```
 
-The command finds the 5 closest commits and pull requests, gives them to the model and prints its answer with links to these records. Only the first 1500 characters of a record are used. Do not trust the answer without checking: when the search misses the right record, the model often makes up an explanation from the wrong ones. The links show what the model was given, not what proves the answer.
+The command finds the 5 best commits and pull requests, gives them to the model and prints its answer with links to these records. Only the first 1500 characters of a record are used. Do not trust the answer without checking: when the search misses the right record, the model often makes up an explanation from the wrong ones. The links show what the model was given, not what proves the answer.
 
 The date of a pull request is the day it was opened, and the model is not told whether it was merged, so answers about dates can be wrong.
 

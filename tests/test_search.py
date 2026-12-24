@@ -186,7 +186,7 @@ def test_pull_request_has_its_description(conn) -> None:
         [str(vector(1)), MODEL],
     )
 
-    [result] = search.search("Why?")
+    [result] = search.search("Why?", way="meaning")
 
     assert result.title == "Faster"
     assert result.text == "Faster\n\nIt was slow"
@@ -335,3 +335,37 @@ def test_code_is_found_in_both_ways(conn) -> None:
     results = search.search_code("open_door", way="both")
 
     assert [result.start_line for result in results] == [9, 1]
+
+
+def test_reranker_puts_the_best_answer_first(conn, monkeypatch) -> None:
+    for sha, embedding in [("a", vector(1)), ("b", vector(1, 1)), ("c", vector(0, 1))]:
+        add_commit(conn, sha, embedding, MODEL)
+    asked = []
+
+    def score(question: str, texts: list[str]) -> list[float]:
+        asked.append((question, len(texts)))
+        return [5.0 if "Title of b" in text else -1.0 for text in texts]
+
+    monkeypatch.setattr(search.rerank, "score", score)
+
+    results = search.search("Why?", limit=2)
+
+    assert [(result.id, result.score) for result in results] == [("b", 5.0), ("a", -1.0)]
+    assert asked == [("Why?", 3)]
+
+
+def test_reranker_reads_code_with_its_path_and_signature(conn, monkeypatch) -> None:
+    conn.execute(
+        "INSERT INTO code_chunks (repo_id, path, signature, start_line, end_line, content,"
+        " embedding, embedding_model) VALUES (1, 'a.py', 'load()', 1, 2, 'pass', %s::vector, %s)",
+        [str(vector(1)), MODEL],
+    )
+    sent = []
+    monkeypatch.setattr(
+        search.rerank, "score", lambda question, texts: sent.extend(texts) or [1.0] * len(texts)
+    )
+
+    [result] = search.search_code("How?")
+
+    assert result.signature == "load()"
+    assert sent == ["a.py\nload()\npass"]

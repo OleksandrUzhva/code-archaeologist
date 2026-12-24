@@ -5,15 +5,17 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 
-from archaeologist import db
+from archaeologist import db, rerank
 from archaeologist.embed import CODE_TASK, MODEL, QUESTION_TASK, embed_question
 
 LIMIT = 10
 
-# meaning compares embeddings, words looks for the words of the question, both joins the two lists.
-WAYS = ("meaning", "words", "both")
+# meaning compares embeddings, words looks for the words of the question, both joins the two lists,
+# best lets the reranker sort the joined list.
+WAYS = ("best", "both", "meaning", "words")
 
-# How many records of each list are joined. A record can be low in both lists and still win.
+# How many records of each list are joined, and how many the reranker sorts.
+# A record can be low in both lists and still win.
 CANDIDATES = 50
 
 # The number from the paper about Reciprocal Rank Fusion. It makes close places almost equal,
@@ -62,6 +64,15 @@ FIND_HISTORY = """
     LIMIT %(limit)s
 """
 
+
+FIND_CODE = """
+    SELECT r.name, c.path, c.signature, c.start_line, c.end_line, c.content,
+           {score} AS score
+    FROM code_chunks c JOIN repositories r ON r.id = c.repo_id
+    WHERE {match}
+    ORDER BY score {order}
+    LIMIT %(limit)s
+"""
 
 # <=> is a distance: the smaller it is, the closer the meaning.
 # Embeddings of another model are skipped, their numbers mean something else.
@@ -117,7 +128,7 @@ class Result:
     date: datetime
     text: str
     # A distance for the search by meaning: smaller is better.
-    # A relevance for the search by words or in both ways: bigger is better.
+    # A relevance for the other ways and for the reranker: bigger is better.
     score: float
 
     @property
@@ -131,10 +142,31 @@ class Result:
         return f"https://github.com/{self.repository}/{page}/{self.id}"
 
 
+@dataclass
+class CodeResult:
+    repository: str
+    path: str
+    signature: str | None
+    start_line: int
+    end_line: int
+    content: str
+    # A distance for the search by meaning: smaller is better.
+    # A relevance for the other ways and for the reranker: bigger is better.
+    score: float
+
+    @property
+    def url(self) -> str:
+        lines = f"L{self.start_line}-L{self.end_line}"
+        return f"https://github.com/{self.repository}/blob/HEAD/{self.path}#{lines}"
+
+
 def search(
-    question: str, filters: Filters | None = None, way: str = "both", limit: int = LIMIT
+    question: str, filters: Filters | None = None, way: str = "best", limit: int = LIMIT
 ) -> list[Result]:
     """Return the best commits and pull requests for the question, the best one first."""
+    if way == "best":
+        found = search(question, filters, "both", CANDIDATES)
+        return sort_by_answer(question, found, [result.text for result in found])[:limit]
     if way == "both":
         lists = [search(question, filters, one, CANDIDATES) for one in ("meaning", "words")]
         return join_lists(lists, lambda result: (result.repository, result.kind, result.id))[:limit]
@@ -155,6 +187,15 @@ def search(
     else:
         rows = find_by_meaning(FIND_HISTORY, question, QUESTION_TASK, values)
     return [Result(*row) for row in rows]
+
+
+def sort_by_answer[Found: (Result, CodeResult)](
+    question: str, found: list[Found], texts: list[str]
+) -> list[Found]:
+    """Sort the records by how well their texts answer the question."""
+    scores = rerank.score(question, texts)
+    scored = [replace(record, score=score) for record, score in zip(found, scores, strict=True)]
+    return sorted(scored, key=lambda record: record.score, reverse=True)
 
 
 def join_lists[Found: (Result, CodeResult)](
@@ -179,36 +220,12 @@ def start_of_day(day: date | None) -> datetime | None:
     return datetime.combine(day, time.min, UTC) if day else None
 
 
-FIND_CODE = """
-    SELECT r.name, c.path, c.signature, c.start_line, c.end_line, c.content,
-           {score} AS score
-    FROM code_chunks c JOIN repositories r ON r.id = c.repo_id
-    WHERE {match}
-    ORDER BY score {order}
-    LIMIT %(limit)s
-"""
-
-
-@dataclass
-class CodeResult:
-    repository: str
-    path: str
-    signature: str | None
-    start_line: int
-    end_line: int
-    content: str
-    # A distance for the search by meaning: smaller is better.
-    # A relevance for the search by words or in both ways: bigger is better.
-    score: float
-
-    @property
-    def url(self) -> str:
-        lines = f"L{self.start_line}-L{self.end_line}"
-        return f"https://github.com/{self.repository}/blob/HEAD/{self.path}#{lines}"
-
-
-def search_code(question: str, way: str = "both", limit: int = LIMIT) -> list[CodeResult]:
+def search_code(question: str, way: str = "best", limit: int = LIMIT) -> list[CodeResult]:
     """Return the best pieces of the current code for the question, the best one first."""
+    if way == "best":
+        found = search_code(question, "both", CANDIDATES)
+        texts = [f"{code.path}\n{code.signature or ''}\n{code.content}" for code in found]
+        return sort_by_answer(question, found, texts)[:limit]
     if way == "both":
         lists = [search_code(question, one, CANDIDATES) for one in ("meaning", "words")]
         joined = join_lists(lists, lambda code: (code.repository, code.path, code.start_line))

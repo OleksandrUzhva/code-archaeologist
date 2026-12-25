@@ -202,7 +202,7 @@ One question is about 3%, so only big differences mean something here. The detai
 - [x] Git and GitHub data sync
 - [x] Semantic search over commits and PRs
 - [x] Answers with citations: code chunking, hybrid search, reranking
-- [ ] Quality evaluation: retrieval and answer metrics
+- [x] Quality evaluation: retrieval and answer metrics
 - [ ] Investigation agent with tools
 - [ ] Link graph between commits, PRs and issues
 - [ ] Multi-agent orchestration

@@ -297,6 +297,8 @@ The judge above sees only the expected answer. Here Claude Sonnet reads the sour
 
 The other scripts measure one part each and show the details.
 
+**CI only checks that the search is not broken.** It has no Claude and no Ollama, so `tests/test_search_regression.py` searches in 374 records of Flask with saved queries and embeddings for ten questions. The numbers there are higher than the real ones, and a worse prompt is not noticed at all. Run `make eval` before you commit a change of a prompt or a model. `make_regression_data.py` creates the file for the test.
+
 The database must be filled with `archaeologist sync` and `archaeologist index`, and Ollama must be running. The benchmarks only read the database: `hnsw.py` works in a temporary one, `qdrant.py` in a temporary container, `search_quality.py` keeps the embeddings of the second model in a file.
 
 ```bash

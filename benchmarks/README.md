@@ -175,10 +175,13 @@ Other results:
 
 `answer_questions.json` is a new set for checking whole answers, not only the search. No results have been measured with it yet.
 
-- It has 15 questions about decisions in Flask. Each one has the expected answer and its sources: the pull request, its commits and the issue, if there is one.
+- It has 30 questions about Flask. Each one has the expected answer and its sources: the pull request, its commits and the issue, if there is one.
+- 15 questions mostly name parts of Flask, such as `simplejson`, so the search should find them more easily.
+- 10 questions use plain words and describe what a user sees.
+- 5 questions have no answer in the history and an empty list of sources: a false claim, a rejected proposal, or a decision without a recorded reason. They check that the system admits it does not know.
 - The answers were compared with the descriptions and the code of the pull requests. An answer holds only what a source says and only what the question asks about.
-- The questions name parts of Flask, unlike the ten questions above, so the search should find them more easily.
-- A set of 15 is still small, and it has no questions without an answer.
+- The set is still small. Many questions and answers were written or edited with the help of Claude, which also answers in `ask`, so the two may share mistakes.
+- All the questions are about one well-known project that Claude may remember.
 
 ## Run
 

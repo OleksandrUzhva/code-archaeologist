@@ -88,5 +88,95 @@
     "english": "Why did Flask drop simplejson in favour of the JSON module built into Python?",
     "answer": "В современном Python simplejson вряд ли заметно лучше встроенного модуля json. Кому он нужен, может подключить его сам.",
     "sources": ["3562", "c43edfc7", "e69b49bd", "3555"]
+  },
+  {
+    "russian": "Почему Flask перешёл с Jinja на Mako?",
+    "english": "Why did Flask move from Jinja to Mako?",
+    "answer": "Ответа нет: Flask не переходил на Mako и по-прежнему использует Jinja.",
+    "sources": []
+  },
+  {
+    "russian": "Зачем во Flask добавили встроенную поддержку GraphQL?",
+    "english": "Why was built-in support for GraphQL added to Flask?",
+    "answer": "Ответа нет: встроенной поддержки GraphQL во Flask не появлялось.",
+    "sources": []
+  },
+  {
+    "russian": "Почему во Flask добавили встроенное ограничение числа запросов?",
+    "english": "Why was built-in rate limiting added to Flask?",
+    "answer": "Ответа нет: ограничение не добавили. Его предлагали в PR 5853, но этот PR закрыли и не приняли.",
+    "sources": []
+  },
+  {
+    "russian": "Почему портом по умолчанию изначально выбрали 5000?",
+    "english": "Why was 5000 originally chosen as the default port?",
+    "answer": "Ответа нет: причина первоначального выбора в истории не записана. В issue 4328 объясняется только, почему порт не меняют.",
+    "sources": []
+  },
+  {
+    "russian": "Почему для Flask выбрали лицензию BSD, а не MIT?",
+    "english": "Why was the BSD license chosen for Flask and not MIT?",
+    "answer": "Ответа нет: причина выбора лицензии в истории не записана.",
+    "sources": []
+  },
+  {
+    "russian": "Почему вход, выполненный на основном сайте, перестал сам действовать на его поддоменах?",
+    "english": "Why did a login on the main site stop working on its subdomains by itself?",
+    "answer": "Раньше Flask привязывал cookie сессии к имени сервера из настроек, и браузер отправлял её на все поддомены. Это менее безопасно. Теперь домен по умолчанию не указывают, и cookie уходит только на тот адрес, который её поставил.",
+    "sources": ["5054", "c24f8c81", "c9a5660c", "5051"]
+  },
+  {
+    "russian": "Почему сервер разработки стал сразу сообщать об ошибке в коде при запуске?",
+    "english": "Why did the development server start to report an error in the code right at startup?",
+    "answer": "Раньше ошибка была видна только при первом открытии страницы. Теперь при запуске приложение загружается сразу. Если ошибка появится позже, во время правок, сервер продолжит работать.",
+    "sources": ["3434", "240a1105", "bfa9aceb", "3431"]
+  },
+  {
+    "russian": "Почему правки в шаблонах страниц не появлялись без перезапуска, хотя режим отладки был включён?",
+    "english": "Why did changes in page templates not appear without a restart although the debug mode was on?",
+    "answer": "Настройка обновления шаблонов могла быть рассчитана раньше, чем включали режим отладки, и оставалась выключенной. Теперь при включении отладки её рассчитывают заново.",
+    "sources": ["2373", "4fc48200", "0514ba2d", "1e112ccc", "1907"]
+  },
+  {
+    "russian": "Почему время в ответах сервера оказывалось сдвинутым на несколько часов?",
+    "english": "Why was the time in the responses of the server shifted by several hours?",
+    "answer": "Для дат с часовым поясом Flask брал местное время, но подписывал его как GMT. Теперь время сначала переводят в UTC.",
+    "sources": ["2374", "d41e2e6a", "d625d411", "2372"]
+  },
+  {
+    "russian": "Почему одна и та же ошибка на сайте могла обрабатываться по-разному?",
+    "english": "Why could the same error on the site be handled in different ways?",
+    "answer": "Flask запоминал найденный обработчик ошибки, и для связанных видов ошибок потом мог сработать не тот. Запоминание убрали, обработчик ищут каждый раз.",
+    "sources": ["2362", "b5f4c521", "b80cf057", "2267", "1433"]
+  },
+  {
+    "russian": "Почему после указания имени сайта в настройках переставали открываться страницы на поддоменах?",
+    "english": "Why did pages on subdomains stop opening after the name of the site was set in the settings?",
+    "answer": "Имя сайта нужно было для создания ссылок, но заодно оно незаметно включало выбор страниц по поддомену. Теперь эту возможность включают отдельно.",
+    "sources": ["2635", "8cec2010", "82f0d120", "f808c201", "998"]
+  },
+  {
+    "russian": "Зачем разрешили менять срок, на который браузер запоминает файлы сайта?",
+    "english": "Why was it allowed to change how long a browser remembers the files of a site?",
+    "answer": "Срок был жёстко задан, 12 часов, и удобного способа изменить его не было. Добавили метод, в котором его можно задать для каждого файла.",
+    "sources": ["433", "06b22467", "f4a31db9"]
+  },
+  {
+    "russian": "Почему в документации появилось объяснение, как отключить приёмник AirPlay на Mac?",
+    "english": "Why did the documentation get an explanation of how to turn off the AirPlay receiver on a Mac?",
+    "answer": "Новая macOS сама занимает порт 5000, который Flask использует по умолчанию. Порт менять не стали, а описали, как отключить AirPlay или выбрать другой порт.",
+    "sources": ["4343", "2e10fc24", "776bf09f", "4328"]
+  },
+  {
+    "russian": "Почему на рабочем сайте перестали проверять шаблоны на изменения при каждом открытии страницы?",
+    "english": "Why are templates on a live site no longer checked for changes every time a page is opened?",
+    "answer": "Каждая проверка обращается к диску и замедляет сайт, а на рабочем сайте шаблоны почти никогда не меняют. Теперь по умолчанию их проверяют только в режиме отладки.",
+    "sources": ["1222", "f88765d5", "a1b27365", "1214"]
+  },
+  {
+    "russian": "Почему предел размера загружаемых данных разрешили задавать для отдельной страницы?",
+    "english": "Why was it allowed to set the size limit of uploaded data for a single page?",
+    "answer": "Раньше его можно было задать только для всего приложения сразу. Теперь предел можно указать для конкретного запроса, и он важнее общей настройки.",
+    "sources": ["5626", "c7a53888", "6f2014d3", "5625"]
   }
 ]

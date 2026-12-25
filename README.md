@@ -171,6 +171,29 @@ uv run archaeologist summarize <sha> --repo path/to/repository
 
 For every commit it prints the type of change, what changed, the reason, the confidence, the tokens used and an approximate price of the same request in a paid API. The reason is meant to come only from the commit message, but a small local model sometimes guesses it, so check the result. Commits longer than 9000 characters are skipped.
 
+## How well it works
+
+`ask` was tested on two projects: the well-known Flask and the small pytest-rerunfailures, with questions about changes made in 2026.
+
+| | Flask | pytest-rerunfailures |
+|---|---|---|
+| Correct answers | 27 of 30 | 12 of 13 |
+| Admits that the history has no answer | 5 of 5 | 3 of 3 |
+| Statements supported by their source | 62 of 67 | 23 of 24 |
+
+A model grades the answers by comparing them with the expected ones. A person graded 30 answers blindly, and the judge agreed on 19 of them, so treat these numbers as approximate.
+
+Four ways of searching, on the 35 questions that have an answer. Recall@10 is the share of the questions with the right record among the first 10, and MRR is higher when the record is closer to the top:
+
+| Search | Recall@10 | Recall@8 | MRR |
+|---|---|---|---|
+| By words | 0.91 | 0.91 | 0.72 |
+| By meaning | 0.86 | 0.83 | 0.65 |
+| Both, used by `ask` | **0.97** | **0.94** | **0.76** |
+| Both with the reranker | 0.91 | 0.89 | 0.65 |
+
+One question is about 3%, so only big differences mean something here. The details are in [benchmarks](benchmarks/README.md), and `make eval` repeats the evaluation.
+
 ## Roadmap
 
 - [x] Project skeleton

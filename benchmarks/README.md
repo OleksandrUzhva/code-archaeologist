@@ -207,6 +207,24 @@ The 25 questions that have an answer, in Russian. A right record is the expected
 - The two questions that the model gets no source for are about broad topics, error handling and size limits. Many other records talk about the same things and take the first places.
 - One question is 4% of the result for all and 10% for the plain words, so small differences mean nothing.
 
+### Four ways of searching
+
+The 35 questions of both projects that have an answer. Every way gets the question and the same queries of Claude.
+
+| Search | Recall@10 | Recall@8 | MRR | Won and lost against both |
+|---|---|---|---|---|
+| By words | 0.91 | 0.91 | 0.72 | 0 and 1 |
+| By meaning | 0.86 | 0.83 | 0.65 | 0 and 4 |
+| Both, used by `ask` | **0.97** | **0.94** | **0.76** | |
+| Both with the reranker | 0.91 | 0.89 | 0.65 | 0 and 2 |
+
+The last column counts the questions for which the right record gets into the first 8 in only one of the two ways.
+
+- For every question where one search brings the right record to the model, both together bring it as well. The search by meaning alone loses the most.
+- **The search by words is almost as good.** One question is not enough to say that it is worse. It works because Claude writes the queries in the words of the project.
+- The reranker again makes the order worse, now on new questions. So `ask` stays without it.
+- To tell a real difference of 3% from a coincidence, hundreds of questions are needed, not 35.
+
 ## Answers of the ask command
 
 Claude Sonnet answers the 30 questions, and Claude Sonnet as a judge compares every answer with the expected one. The judge does not see the sources. A correct answer names every part of the reason. An answer that names the main reason but contradicts the expected answer is wrong, because a reader who sees a true part will believe the false one.
@@ -301,6 +319,12 @@ uv run --env-file .env python benchmarks/rewriting.py path/to/flask
 
 ```bash
 uv run --env-file .env python benchmarks/search_metrics.py
+```
+
+`search_ways.py` compares the four ways and needs the running reranker, or the names of the ways without `best`:
+
+```bash
+uv run --env-file .env python benchmarks/search_ways.py words meaning
 ```
 
 `answer_quality.py` needs up to 90 requests to Claude in the first run. It keeps the replies in the same folder, so later runs only ask about what has changed:

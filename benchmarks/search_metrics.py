@@ -27,7 +27,7 @@ from archaeologist.context import (
 )
 from archaeologist.metrics import get_mrr, get_recall
 from archaeologist.rewrite import PROMPT_FILE, rewrite
-from archaeologist.search import Result, search
+from archaeologist.search import CANDIDATES, Result, join_lists, search
 
 CACHE_FILE = Path(__file__).parent / ".cache" / "queries.json"
 WORKERS = 4
@@ -56,9 +56,23 @@ def is_right(record: Result, sources: list[str]) -> bool:
     return record.id in sources or (record.kind == "commit" and record.id[:8] in sources)
 
 
-def measure(question: dict, queries: list[str], repo: str) -> tuple[int | None, bool]:
+def find(question: str, queries: list[str], repo: str, way: str) -> list[Result]:
+    """Search in one way for the question and for the queries.
+
+    search uses the queries only to join both ways. A single way gets them here, otherwise the
+    comparison would show what the queries give and not what the way gives.
+    """
+    if way in ("both", "best"):
+        return search(question, way=way, limit=MAX_FOUND, queries=queries, repo=repo)
+    lists = [search(text, way=way, limit=CANDIDATES, repo=repo) for text in [question, *queries]]
+    return join_lists(lists, lambda record: (record.kind, record.id))[:MAX_FOUND]
+
+
+def measure(
+    question: dict, queries: list[str], repo: str, way: str = WAY
+) -> tuple[int | None, bool]:
     """Return the place of the first right record and whether the model gets to read it."""
-    found = search(question["russian"], way=WAY, limit=MAX_FOUND, queries=queries, repo=repo)
+    found = find(question["russian"], queries, repo, way)
     with db.connect() as conn:
         records = remove_repeats(conn, found)
         place = find_place([is_right(record, question["sources"]) for record in records])
@@ -67,12 +81,13 @@ def measure(question: dict, queries: list[str], repo: str) -> tuple[int | None, 
     return place, place is not None and records[place - 1].url in urls
 
 
-def measure_all(model: str, project: Project) -> list[tuple[int | None, bool]]:
+def measure_all(model: str, project: Project, way: str = WAY) -> list[tuple[int | None, bool]]:
     """Measure all the questions that have an answer, with the queries of the model."""
     questions = [question for question in load(project.questions) if question["sources"]]
     rewritten = rewrite_all([question["russian"] for question in questions], model, project.repo)
     return [
-        measure(q, queries, project.repo) for q, queries in zip(questions, rewritten, strict=True)
+        measure(q, queries, project.repo, way)
+        for q, queries in zip(questions, rewritten, strict=True)
     ]
 
 

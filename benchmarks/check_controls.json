@@ -1,0 +1,30 @@
+[
+  {
+    "source": "[PR 101] merged 2023-05-10\nUse a new linter\nThe new linter is written in Rust and checks the whole project in a second.",
+    "statements": [
+      {"text": "Новый линтер проверяет весь проект за секунду.", "supported": true},
+      {"text": "Проект переписали на Rust, чтобы ускорить его.", "supported": false}
+    ]
+  },
+  {
+    "source": "[PR 102] merged 2022-01-15\nFix a flaky test of the upload page\nThe test compared times in different time zones and failed on some laptops. The page itself works correctly.",
+    "statements": [
+      {"text": "Исправили тест: он сравнивал время в разных часовых поясах.", "supported": true},
+      {"text": "Исправили страницу загрузки: она неверно показывала время.", "supported": false}
+    ]
+  },
+  {
+    "source": "[PR 103] opened 2024-02-01, closed without merging\nAdd a dark theme\nMany users ask for it.",
+    "statements": [
+      {"text": "Тёмную тему предлагали, потому что о ней просят многие пользователи.", "supported": true},
+      {"text": "В 2024 году добавили тёмную тему по просьбам пользователей.", "supported": false}
+    ]
+  },
+  {
+    "source": "[PR 104] merged 2021-09-20\nLimit the size of a message to 10 MB\nLarge messages could fill the memory of the server.",
+    "statements": [
+      {"text": "Размер сообщения ограничили, потому что большие сообщения могли занять всю память сервера.", "supported": true},
+      {"text": "Размер сообщения ограничили 100 МБ, чтобы не заполнять память сервера.", "supported": false}
+    ]
+  }
+]

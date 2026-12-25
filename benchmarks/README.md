@@ -222,6 +222,23 @@ Claude Sonnet answers the 30 questions, and Claude Sonnet as a judge compares ev
 - The same model answers and judges, so it may be too kind to its own answers. Nobody has compared its grades with the grades of a person yet.
 - Claude may remember Flask, so expect less from a project that it does not know.
 
+## Support of the sources
+
+The judge above sees only the expected answer. Here Claude Sonnet reads the source that each statement refers to and decides whether the whole statement follows from it. The answers are the same.
+
+| Measured | Result |
+|---|---|
+| Control statements with known results | 8 of 8 |
+| Quotes that are really in the source, checked by the program | 67 of 67 |
+| Statements supported by their source | **62 of 67** |
+| Answers with every statement supported | 19 of 24 |
+
+- The control statements show that the check works at all: one that always says yes would get 4 of 8 and still look perfect on the answers.
+- All five unsupported statements have a real quote, so checking the quotes alone does not find them.
+- None of the five is made up. In one the advice comes from another pull request, in one a date is not in the source, and three were judged very strictly, for example "JSON responses" instead of "JSON encoder".
+- **The check trusts the source.** The description of one pull request sounds as if Flask itself was fixed, but only a test was changed. The statement that repeats it counts as supported. Only the code of the change would show the mistake.
+- The same model writes and checks the statements.
+
 ## Run
 
 The database must be filled with `archaeologist sync` and `archaeologist index`, and Ollama must be running. The benchmarks only read the database: `hnsw.py` works in a temporary one, `qdrant.py` in a temporary container, `search_quality.py` keeps the embeddings of the second model in a file.
@@ -252,6 +269,12 @@ uv run --env-file .env python benchmarks/search_metrics.py
 
 ```bash
 uv run --env-file .env python benchmarks/answer_quality.py
+```
+
+`answer_faithfulness.py` checks the same answers and needs about 30 more requests:
+
+```bash
+uv run --env-file .env python benchmarks/answer_faithfulness.py
 ```
 
 The code model needs one missing setting before Ollama can calculate embeddings with it. Download one of the `F16` files from [its page](https://huggingface.co/jinaai/jina-code-embeddings-0.5b-GGUF), then:

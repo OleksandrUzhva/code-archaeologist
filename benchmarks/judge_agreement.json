@@ -1,0 +1,162 @@
+[
+  {
+    "question": "Почему правки в шаблонах страниц не появлялись без перезапуска, хотя режим отладки был включён?",
+    "model": "local",
+    "answer": "При включении режима отладки через команду run, правки в шаблонах не появлялись без перезапуска из-за того, что `app.jinja_env` был инициализирован до вызова `app.run(debug=True)` При включении режима отладки через `app.run(debug=True)`, шаблоны не обновлялись автоматически, так как `app.jinja_env` был инициализирован без `debug=True` При включении режима отладки через `app.run(debug=True)`, шаблоны не обновлялись автоматически, так как `jinja_env.auto_reload` был установлен в `False` при инициализации Flask-приложения",
+    "person": "correct",
+    "judge": "correct",
+    "reason_of_judge": "The answer conveys that the Jinja environment's auto_reload setting was computed (as False) before debug mode was enabled, but omits the fix that enabling debug now recalculates this setting, which is the decision part; the question asks only why, so the cause is fully named and nothing contradicts it."
+  },
+  {
+    "question": "Почему файл, указанный через -e, теперь важнее стандартных файлов окружения?",
+    "model": "claude",
+    "answer": "Причина изменения: файл из `-e` загружался после стандартных `.env` и `.flaskenv` и поэтому не мог переопределить заданные ими переменные. PR 5630 (принят 7 ноября 2024) изменил порядок приоритета на `os.environ` > `-e path` > `.env` > `.flaskenv`, тогда как раньше `-e path` имел самый низкий приоритет. Технически загрузку для всех случаев теперь выполняет `_env_file_callback` через `load_dotenv`, который загружает стандартные файлы вместе с указанным, вместо отдельной загрузки стандартных файлов в `make_context`.",
+    "person": "correct",
+    "judge": "correct",
+    "reason_of_judge": "The answer names the problem (the -e file loaded after .env and .flaskenv could not override their values) and the new priority of -e over both, which covers the reason, with the user's expectation implied by the inability to override, and nothing contradicts the expected answer."
+  },
+  {
+    "question": "Почему Flask стал обращаться к hashlib.sha1 только при использовании, а не при импорте?",
+    "model": "local",
+    "answer": "Flask стал обращаться к hashlib.sha1 только при использовании, а не при импорте, чтобы избежать ошибок в FIPS-сборках, где hashlib.sha1 недоступен. Flask стал обращаться к hashlib.sha1 только при использовании, а не при импорте, чтобы избежать ошибок в FIPS-сборках, где hashlib.sha1 недоступен. Flask стал обращаться к hashlib.sha1 только при использовании, а не при импорте, чтобы избежать ошибок в FIPS-сборках, где hashlib.sha1 недоступен.",
+    "person": "partly",
+    "judge": "partly",
+    "reason_of_judge": "Ответ называет отсутствие hashlib.sha1 в FIPS-сборках и ошибки из-за этого, но не говорит, что отложенное обращение позволяет разработчику после импорта заменить алгоритм, а ошибка возникнет лишь при реальном использовании SHA-1."
+  },
+  {
+    "question": "Почему workflow публикации скачивает артефакты по artifact-id, а не по имени?",
+    "model": "claude",
+    "answer": "Чтобы избежать TOCTOU-уязвимостей, при которых артефакт могут подменить между загрузкой и скачиванием, его скачивают по конкретному ID, а не по имени. При некоторых редких обстоятельствах (например, при передаче `run-id` другого запуска в download-artifact) артефакт с тем же именем может быть полностью перезаписан другим запуском workflow. Ссылка на точный ID не только безопаснее, но и делает сборки workflow более детерминированными.",
+    "person": "correct",
+    "judge": "correct",
+    "reason_of_judge": "The answer names both the risk of an artifact with the same name being overwritten by another run and the protection that download by exact ID gives against substitution between upload and download, plus more deterministic builds, with no contradictions."
+  },
+  {
+    "question": "Почему добавили app.test_cli_runner, если в Click уже есть CliRunner?",
+    "model": "local",
+    "answer": "Добавили app.test_cli_runner для тестирования команд app.cli Перенесли тесты CLI из Flask-CLI и исправили баг с именем CLI Перенесли тесты CLI из Flask-CLI и исправили баг с именем CLI",
+    "person": "wrong",
+    "judge": "wrong",
+    "reason_of_judge": "The answer only says the method was added to test app.cli commands (plus unrelated notes about moved tests and a fixed CLI name bug) and does not explain that plain CliRunner requires manually passing ScriptInfo with the app, which app.test_cli_runner does automatically."
+  },
+  {
+    "question": "Почему в примере Quickstart имя стали передавать через query-параметр, а не в URL-пути?",
+    "model": "local",
+    "answer": "В примере Quickstart имя стали передавать через query-параметр, а не в URL-пути, чтобы избежать интерпретации слеша в теге <script> как заканчивающего слеша, что приводит к 404. В примере Quickstart имя стали передавать через query-параметр, а не в URL-пути, чтобы избежать интерпретации слеша в теге <script> как заканчивающего слеша, что приводит к 404.",
+    "person": "partly",
+    "judge": "partly",
+    "reason_of_judge": "Ответ называет проблему (слэш в </script> в URL-пути приводил к 404), но не говорит, что с query-параметром пример позволяет показать работу HTML-экранирования: с ним тег виден как текст, а без него скрипт выполняется."
+  },
+  {
+    "question": "Почему в тесте отправки файла время последнего изменения файла стали брать в UTC, а не в местном часовом поясе?",
+    "model": "local",
+    "answer": "В тесте отправки файла время последнего изменения файла стали брать в UTC, а не в местном часовом поясе, потому что тест не проходил на локальной машине, но проходил на Travis, так как в Travis время было UTC, и использовалось `utcfromtimestamp` вместо `fromtimestamp`.",
+    "person": "correct",
+    "judge": "correct",
+    "reason_of_judge": "The answer conveys that the test failed on a local (non-UTC) machine while passing on Travis, which runs in UTC, and that the file time was switched from `fromtimestamp` to `utcfromtimestamp` in the test, matching the cause, though the comparison with a UTC time is implied rather than stated outright."
+  },
+  {
+    "question": "Почему для Flask 1.1.x решили ограничить максимальные версии зависимостей, хотя обычно советуют приложениям фиксировать их самостоятельно?",
+    "model": "local",
+    "answer": "Для Flask 1.1.x было решено ограничить максимальные версии зависимостей, чтобы избежать новых основных версий Старые версии Flask (1.x.x) фиксируют некоторые зависимости таким образом, что может возникать проблема Версия 1.1.3 Flask не поддерживает старые версии 1.x.x",
+    "person": "correct",
+    "judge": "wrong",
+    "reason_of_judge": "The answer only vaguely mentions avoiding new major versions and lacks the concrete problem (Werkzeug 2.0 being incompatible with Flask 1.1 and breaking applications) and the context that 1.1.x is no longer maintained with Flask 2.0 as the new baseline, while its garbled claims (old versions pin dependencies in a problematic way; 1.1.3 does not support old 1.x.x) distort what happened."
+  },
+  {
+    "question": "Зачем разрешили менять срок, на который браузер запоминает файлы сайта?",
+    "model": "claude",
+    "answer": "Автору изменения понадобилось настроить заголовки кэширования для .js-файлов, которые его приложение раздавало как статические. Срок по умолчанию (12 часов) был спрятан в аргументе `send_file`, и удобного способа изменить его не было. Добавленный метод можно переопределить в подклассе `flask.Flask`, чтобы выбирать значения в зависимости от режима отладки или имени файла.",
+    "person": "correct",
+    "judge": "correct",
+    "reason_of_judge": "The answer states that the 12-hour default was hidden with no convenient way to change it, and that a method was added that can be overridden to choose values per file name, matching the expected reason without contradictions."
+  },
+  {
+    "question": "Почему удалили тест заголовка Host с не-ASCII символами?",
+    "model": "local",
+    "answer": "Тест заголовка Host с не-ASCII символами был удален Тест Flask 3.1.3 (`test_environ_for_valid_idna_completes`) перестал работать после обновления Werkzeug с 3.1.6 до 3.1.7 Пассирование Unicode в Host на самом деле работает, кроме для ограничений тестового клиента на Python 2, и только не-печатные символы не работают",
+    "person": "correct",
+    "judge": "wrong",
+    "reason_of_judge": "The answer does not say that the test was invalid because a Host header cannot contain non-ASCII characters; instead it claims that Unicode in Host actually works and ties the removal to a test breaking after a Werkzeug upgrade, which contradicts the expected answer."
+  },
+  {
+    "question": "Почему сервер разработки стал сразу сообщать об ошибке в коде при запуске?",
+    "model": "local",
+    "answer": "По умолчанию сервер разработки теперь загружает приложение сразу при запуске (eager load), а только при перезагрузке (reload) — лениво (lazy load). До этого сервер разработки не сообщал об ошибках сразу при запуске, а только после первого запроса, что вызывало путаницу у пользователей. В 2022 году был изменен поведение сервера так, чтобы при запуске сразу показывался вывод об ошибках, а не только при первом запросе.",
+    "person": "partly",
+    "judge": "correct",
+    "reason_of_judge": "The answer names the problem (errors surfaced only on the first request, not at startup) and the change (the app is now loaded eagerly at startup, lazily on reload), contradicting nothing; it only leaves implicit that the server keeps running after later errors, which describes current behaviour."
+  },
+  {
+    "question": "Почему для публикации в PyPI настроили доверие через GitHub OIDC вместо API-токена в секретах?",
+    "model": "claude",
+    "answer": "Чтобы не создавать API-токен и не хранить его в секретах: PyPI и GitHub могут устанавливать доверие напрямую и только на время. Workflow публикации в репозитории выступает через GitHub в роли OIDC-провайдера, которому доверяет настроенный проект на PyPI. Это стало возможным благодаря участию проекта в закрытой бета-версии PyPI Trusted Publisher.",
+    "person": "correct",
+    "judge": "correct",
+    "reason_of_judge": "The answer names both the old need to create and store an API token and the new direct, temporary trust between PyPI and the GitHub workflow via OIDC, so no token is stored; the extra mention of the closed beta does not contradict the expected answer."
+  },
+  {
+    "question": "Почему вход, выполненный на основном сайте, перестал сам действовать на его поддоменах?",
+    "model": "local",
+    "answer": "По умолчанию `SESSION_COOKIE_DOMAIN` не установлен, и не падает обратно на `SERVER_NAME`. Если `SESSION_COOKIE_DOMAIN` не установлен, браузер ограничивает куки только по точному домену, а если установлен, то куки могут быть отправлены на поддомены. При отсутствии точки в домене (например, `localhost`) показывается предупреждение.",
+    "person": "correct",
+    "judge": "partly",
+    "reason_of_judge": "The answer says SESSION_COOKIE_DOMAIN is now unset by default without falling back to SERVER_NAME, so the cookie is limited to the exact domain, but it never says why this is better (the old behaviour of sending the cookie to all subdomains was less secure)."
+  },
+  {
+    "question": "Почему Flask отказался от simplejson в пользу встроенного JSON-модуля Python?",
+    "model": "claude",
+    "answer": "Основная причина: в современных версиях Python simplejson вряд ли даёт заметные преимущества перед встроенным модулем `json`. Отказ не лишает пользователей выбора: модуль, используемый `JSONMixin`, можно переопределить и при желании снова подключить simplejson. В PR 3562 (принят 2020-04-07) simplejson удалили вместе с угадыванием UTF-кодировки, поскольку встроенный модуль теперь делает это сам.",
+    "person": "correct",
+    "judge": "correct",
+    "reason_of_judge": "The answer names both parts of the expected reason (simplejson offers hardly any advantage over the built-in json in modern Python, and users can still plug it in themselves), and the extra details about PR 3562 and encoding detection do not contradict it."
+  },
+  {
+    "question": "Почему добавили настройку init_every_request?",
+    "model": "claude",
+    "answer": "Причина в том, что `View.as_view` создавал новый экземпляр класса на каждый запрос, и это посчитали неэффективным без реальной пользы, особенно если в `__init__` выполняется что-то дорогое и нужное лишь один раз. Настройка `init_every_request = False` позволяет использовать один экземпляр класса представления для всех запросов (PR принят 2022-06-06 и закрывает issue 2520). Отключать создание экземпляра на каждый запрос рекомендуется ради эффективности, если не нужно хранить на `self` данные текущего запроса.",
+    "person": "correct",
+    "judge": "correct",
+    "reason_of_judge": "The answer states that a new view instance was created on every request, that this was inefficient especially with expensive setup in `__init__`, and that `init_every_request = False` reuses a single instance, matching the expected reason with no contradictions."
+  },
+  {
+    "question": "Почему на рабочем сайте перестали проверять шаблоны на изменения при каждом открытии страницы?",
+    "model": "claude",
+    "answer": "По умолчанию `TEMPLATES_AUTO_RELOAD` стал равен `None`, поэтому шаблоны перечитываются при изменениях только в режиме отладки, а на рабочем сайте без него — нет (изменение принято 2014-11-02, предложение #1214). Причина — производительность: проверка файла шаблона перед каждой отрисовкой требует обращения к диску, что на рабочем сервере накладно. Автор настройки `TEMPLATES_AUTO_RELOAD` сообщил, что в его случае отключение проверки подняло производительность с 60 до 200 запросов в секунду.",
+    "person": "partly",
+    "judge": "correct",
+    "reason_of_judge": "The answer names both the cost (disk access for each template check slows the production server) and that checking is now on by default only in debug mode; the rarity of template changes in production is not stated explicitly, so that part of the justification is only implied."
+  },
+  {
+    "question": "Почему во Flask добавили встроенное ограничение числа запросов?",
+    "model": "local",
+    "answer": "В Flask добавили встроенное ограничение числа запросов",
+    "person": "wrong",
+    "judge": "wrong",
+    "reason_of_judge": "Ответ повторяет ложную посылку вопроса, утверждая, что ограничение добавили, тогда как ожидаемый ответ говорит, что его не добавили (PR 5853 закрыт и не принят)."
+  },
+  {
+    "question": "Почему CLI теперь показывает сообщение об ошибке загрузки приложения при поиске команды?",
+    "model": "local",
+    "answer": "CLI показывает сообщение об ошибке загрузки приложения при поиске команды CLI показывает сообщение об ошибке загрузки приложения при поиске команды CLI показывает сообщение об ошибке загрузки приложения при поиске команды",
+    "person": "partly",
+    "judge": "wrong",
+    "reason_of_judge": "The answer only repeats the question and gives neither the problem (users would see just «command not found» and look for the cause in the command name) nor the benefit of showing the load error."
+  },
+  {
+    "question": "Какое решение приняли, чтобы решить проблему с тем, как различать логи в разных приложениях?",
+    "model": "local",
+    "answer": "Решение: логгер теперь называется `app.name` вместо `flask.app`. Проблема: при использовании DispatcherMiddleware с разными приложениями, логи всех приложений записывались в один лог, так как логгер всегда назывался `flask.app`. Решение: добавлено предупреждение, если пользователь настраивает логи для `flask.app` или `flask`, но не для `app.name`.",
+    "person": "partly",
+    "judge": "correct",
+    "reason_of_judge": "The answer names the change of logger name from flask.app to app.name and the problem that logs of different apps could not be told apart, which matches the expected answer; the added warning is an extra detail that does not contradict it."
+  },
+  {
+    "question": "Почему в документации появилось объяснение, как отключить приёмник AirPlay на Mac?",
+    "model": "claude",
+    "answer": "Пользователь сообщил, что новая система macOS Monterey занимает порт 5000, который Flask использует по умолчанию, и это стало поводом для изменения документации. PR 4343 (принят 2021-11-16) описал, что делать при ошибке «Address already in use», включая отключение «AirPlay Receiver» на macOS, и закрыл issue 4328.",
+    "person": "correct",
+    "judge": "partly",
+    "reason_of_judge": "Ответ называет причину (macOS Monterey занимает порт 5000, используемый Flask по умолчанию) и отключение AirPlay Receiver, но не говорит, что порт по умолчанию решили не менять, а вместо этого предложили отключить AirPlay или выбрать другой порт."
+  }
+]

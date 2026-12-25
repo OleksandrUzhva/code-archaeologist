@@ -207,20 +207,35 @@ The 25 questions that have an answer, in Russian. A right record is the expected
 
 ## Answers of the ask command
 
-Claude Sonnet answers the 30 questions, and Claude Sonnet as a judge compares every answer with the expected one. The judge does not see the sources. An answer that names the main reason but contradicts the expected answer is wrong, because a reader who sees a true part will believe the false one.
+Claude Sonnet answers the 30 questions, and Claude Sonnet as a judge compares every answer with the expected one. The judge does not see the sources. A correct answer names every part of the reason. An answer that names the main reason but contradicts the expected answer is wrong, because a reader who sees a true part will believe the false one.
 
 | Questions | Correct | Partly | Wrong |
 |---|---|---|---|
 | With names from the code | 15 of 15 | 0 | 0 |
-| In plain words | 8 of 10 | 0 | 2 |
+| In plain words | 7 of 10 | 1 | 2 |
 | Without an answer | 5 of 5 | 0 | 0 |
-| **All** | **28 of 30** | **0** | **2** |
+| **All** | **27 of 30** | **1** | **2** |
 
-- **The first run gave 26 of 30.** Two of the wrong grades came from questions that did not say which time they were about: the warnings in the tests were suppressed in 2019 and are expected now, and the problem with subdomains was solved twice, in 2018 and in 2024. The dates were added to both questions after the history confirmed this.
+- **The same answers got 26, 28 and 27 of 30**, only the measurement changed. In the first run two of the wrong grades came from questions that did not say which time they were about: the warnings in the tests were suppressed in 2019 and are expected now, and the problem with subdomains was solved twice, in 2018 and in 2024. The dates were added to both questions after the history confirmed this. The last change made the judge stricter, see below.
 - Both wrong answers are the ones for which the search does not give the right source to the model. For one of them it named another reason, for the other it said that there was no answer.
 - **The judge misses false details that the expected answer does not mention.** One answer graded as correct also says that Flask fixed the time of sent files, but that change only fixed a test.
-- The same model answers and judges, so it may be too kind to its own answers. Nobody has compared its grades with the grades of a person yet.
+- The same model answers and judges, so it may be too kind to its own answers.
 - Claude may remember Flask, so expect less from a project that it does not know.
+
+## Can the judge be trusted
+
+A person graded 20 answers without seeing the grades of the judge: 8 answers of Claude and 12 of `qwen3:4b`, which makes more mistakes. The answers were shown to the person slightly shortened. All the grades are in `judge_agreement.json`.
+
+| | First rule | Strict rule |
+|---|---|---|
+| The same grade | 11 of 20 | 12 of 20 |
+| Answers that the person did not accept, noticed by the judge | 3 of 8 | 5 of 8 |
+
+- **The agreement is low.** A judge that always says correct would get 12 of 20 as well, but would notice 0 of 8.
+- The first rule did not say what to do when only a part of the reason is named, and the two understood it differently. Now such an answer is partly correct.
+- Both make mistakes. The person accepted an answer that contradicts the expected one and changed this grade after a review. The judge missed a wrong year, and it does not always follow the strict rule.
+- The rule was changed because of these 20 answers, so the second column is too kind. New answers are needed for a fair check.
+- So the judge is good for finding answers to look at, and a difference of one or two answers between two versions means nothing.
 
 ## Support of the sources
 
@@ -276,6 +291,8 @@ uv run --env-file .env python benchmarks/answer_quality.py
 ```bash
 uv run --env-file .env python benchmarks/answer_faithfulness.py
 ```
+
+`judge_agreement.py prepare` collects answers for a person, `judge_agreement.py compare` asks the judge about them.
 
 The code model needs one missing setting before Ollama can calculate embeddings with it. Download one of the `F16` files from [its page](https://huggingface.co/jinaai/jina-code-embeddings-0.5b-GGUF), then:
 

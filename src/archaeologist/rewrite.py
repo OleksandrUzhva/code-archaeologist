@@ -14,10 +14,14 @@ class Queries(BaseModel):
     queries: list[str] = Field(min_length=1, max_length=3)
 
 
-def rewrite(question: str, model: str = DEFAULT_MODEL) -> list[str]:
+def rewrite(question: str, model: str = DEFAULT_MODEL, repo: str | None = None) -> list[str]:
     """Return from one to three queries. They can be wrong, so search for the question as well."""
-    with db.connect() as conn:
-        names = [name for (name,) in conn.execute("SELECT name FROM repositories ORDER BY name")]
+    if repo:
+        names = [repo]
+    else:
+        with db.connect() as conn:
+            rows = conn.execute("SELECT name FROM repositories ORDER BY name").fetchall()
+        names = [name for (name,) in rows]
     rules = PROMPT_FILE.read_text(encoding="utf-8").strip()
     # The name tells the model which terms to use: the same thing has another name elsewhere.
     text = f"Repository: {', '.join(names)}\nQuestion: {question}"

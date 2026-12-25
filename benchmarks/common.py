@@ -7,6 +7,8 @@ from collections.abc import Callable
 from archaeologist.embed import QUESTION_TASK, embed
 
 LIMIT = 10
+# The questions are about this project, other saved ones must not get into the results.
+REPO = "pallets/flask"
 
 # Russian questions check that the search works across languages.
 QUESTIONS = [

@@ -11,6 +11,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from answer_quality import FOLDER, WORKERS, remember
+from common import REPO
 from search_metrics import rewrite_all
 from word_search import load
 
@@ -31,7 +32,7 @@ def check_control(control: dict) -> list[dict]:
 
 
 def check_answer(question: str, queries: list[str], model: str) -> list[dict]:
-    statements = answer.answer_from(question, collect(question, queries), model)
+    statements = answer.answer_from(question, collect(question, queries, REPO), model)
     checks = faithfulness.check_statements(statements)
     return [
         {

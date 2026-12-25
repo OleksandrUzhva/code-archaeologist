@@ -149,6 +149,8 @@ It cost a function call before every request for something that happens only onc
 
 If the sources do not have the answer, the command says so and shows the closest records.
 
+The database can hold several repositories. Then `ask` and `search` need `--repo` with a name, for example `--repo flask`, so that the records of different projects do not mix.
+
 First the model turns the question into up to three search queries in the terms of the project: a user asks about "sections of a site", and the history calls them blueprints. The question itself is searched for as well, in case the queries are wrong.
 
 Then the model gets up to 8 commits and pull requests with their state, the issues they close and up to 2 functions from the current code. It can refer only to these sources, and the program checks that every quote is really there. **A real quote does not prove that the conclusion is right**, so open the source before you rely on the answer.

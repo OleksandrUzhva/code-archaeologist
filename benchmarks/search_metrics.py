@@ -12,6 +12,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from common import REPO
 from word_search import find_place, load
 
 from archaeologist import db
@@ -41,7 +42,7 @@ def rewrite_all(questions: list[str], model: str) -> list[list[str]]:
     print(f"{len(missing)} questions for the model, {len(keys) - len(missing)} from the file")
     CACHE_FILE.parent.mkdir(exist_ok=True)
     with ThreadPoolExecutor(WORKERS) as pool:
-        answers = pool.map(lambda item: rewrite(item[1], model), missing)
+        answers = pool.map(lambda item: rewrite(item[1], model, REPO), missing)
         for (key, _), queries in zip(missing, answers, strict=True):
             cache[key] = queries
             # Saved after every answer: an error must not waste the previous ones.
@@ -55,7 +56,7 @@ def is_right(record: Result, sources: list[str]) -> bool:
 
 def measure(question: dict, queries: list[str]) -> tuple[int | None, bool]:
     """Return the place of the first right record and whether the model gets to read it."""
-    found = search(question["russian"], way=WAY, limit=MAX_FOUND, queries=queries)
+    found = search(question["russian"], way=WAY, limit=MAX_FOUND, queries=queries, repo=REPO)
     with db.connect() as conn:
         records = remove_repeats(conn, found)
         place = find_place([is_right(record, question["sources"]) for record in records])

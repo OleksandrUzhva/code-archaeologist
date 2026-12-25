@@ -393,3 +393,45 @@ def test_queries_add_candidates_in_code(conn) -> None:
     results = search.search_code("open_door", "both", queries=["close_window"])
 
     assert {result.path for result in results} == {"a.py", "b.py"}
+
+
+@pytest.fixture
+def two_repositories(conn) -> psycopg.Connection:
+    """The second repository has the same words and embeddings as the first one."""
+    conn.execute("INSERT INTO repositories (name) VALUES ('other/project')")
+    for repo_id, sha in [(1, "ours"), (2, "theirs")]:
+        conn.execute(
+            "INSERT INTO commits (repo_id, sha, author, authored_at, committed_at, message,"
+            " embedding, embedding_model)"
+            " VALUES (%s, %s, 'Anna', now(), now(), 'Drop the cache', %s::vector, %s)",
+            [repo_id, sha, str(vector(1)), MODEL],
+        )
+        conn.execute(
+            "INSERT INTO pull_requests (repo_id, number, title, state, created_at,"
+            " embedding, embedding_model)"
+            " VALUES (%s, %s, 'Drop the cache', 'open', now(), %s::vector, %s)",
+            [repo_id, repo_id, str(vector(1)), MODEL],
+        )
+    return conn
+
+
+@pytest.mark.parametrize("way", ["meaning", "words", "both"])
+def test_only_the_chosen_repository_is_searched(two_repositories, way) -> None:
+    found = search.search("cache", way=way, repo="pallets/flask")
+
+    assert sorted(result.id for result in found) == ["1", "ours"]
+    assert len(search.search("cache", way=way)) == 4
+
+
+def test_rarity_of_words_does_not_depend_on_other_repositories(conn) -> None:
+    add_texts(conn, "Drop the cache", "Drop the lock")
+    before = search.search("cache", way="words", repo="pallets/flask")
+    conn.execute("INSERT INTO repositories (name) VALUES ('other/project')")
+    conn.execute(
+        "INSERT INTO commits (repo_id, sha, author, authored_at, committed_at, message)"
+        " SELECT 2, 'x' || n, 'Anna', now(), now(), 'Cache' FROM generate_series(1, 20) AS n"
+    )
+
+    after = search.search("cache", way="words", repo="pallets/flask")
+
+    assert [result.score for result in after] == [result.score for result in before]

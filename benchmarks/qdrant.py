@@ -18,6 +18,7 @@ READ = """
            ARRAY(SELECT path FROM files_changed f
                  WHERE f.repo_id = c.repo_id AND f.commit_sha = c.sha)
     FROM commits c WHERE c.embedding IS NOT NULL
+      AND c.repo_id = (SELECT id FROM repositories WHERE name = 'pallets/flask')
     UNION ALL
     SELECT 'pull request', p.number::text, p.author, extract(year FROM p.created_at)::int,
            p.embedding::text,
@@ -26,13 +27,16 @@ READ = """
                  WHERE l.repo_id = p.repo_id AND l.target_number = p.number
                    AND l.source_kind = 'commit' AND l.kind = 'part_of')
     FROM pull_requests p WHERE p.embedding IS NOT NULL
+      AND p.repo_id = (SELECT id FROM repositories WHERE name = 'pallets/flask')
 """
 SEARCH = """
     SELECT embedding <=> %(question)s::vector AS distance FROM commits
-    WHERE %(year)s::int IS NULL OR extract(year FROM authored_at) = %(year)s
+    WHERE (%(year)s::int IS NULL OR extract(year FROM authored_at) = %(year)s)
+      AND repo_id = (SELECT id FROM repositories WHERE name = 'pallets/flask')
     UNION ALL
     SELECT embedding <=> %(question)s::vector FROM pull_requests
-    WHERE %(year)s::int IS NULL OR extract(year FROM created_at) = %(year)s
+    WHERE (%(year)s::int IS NULL OR extract(year FROM created_at) = %(year)s)
+      AND repo_id = (SELECT id FROM repositories WHERE name = 'pallets/flask')
     ORDER BY distance LIMIT %(limit)s
 """
 

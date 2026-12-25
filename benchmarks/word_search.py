@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from code_quality import find_lines
+from common import REPO
 
 from archaeologist import db
 from archaeologist.git_history import read_files
@@ -33,9 +34,11 @@ NAMES = [
 
 COUNT_RECORDS = """
     SELECT (SELECT count(*) FROM commits
-            WHERE strpos(message, %(name)s) > 0 AND NOT message ~ %(merge)s)
+            WHERE strpos(message, %(name)s) > 0 AND NOT message ~ %(merge)s
+              AND repo_id = (SELECT id FROM repositories WHERE name = 'pallets/flask'))
          + (SELECT count(*) FROM pull_requests
-            WHERE strpos(concat_ws(' ', title, body), %(name)s) > 0)
+            WHERE strpos(concat_ws(' ', title, body), %(name)s) > 0
+              AND repo_id = (SELECT id FROM repositories WHERE name = 'pallets/flask'))
 """
 
 
@@ -50,7 +53,10 @@ def compare_names() -> None:
         for name in NAMES:
             [count] = conn.execute(COUNT_RECORDS, {"name": name, "merge": MERGE_MESSAGE}).fetchone()
             row = [
-                sum(name in result.text for result in search(f"Why was {name} changed?", None, way))
+                sum(
+                    name in result.text
+                    for result in search(f"Why was {name} changed?", None, way, repo=REPO)
+                )
                 for way in WAYS
             ]
             row.append(min(count, 10))
@@ -71,7 +77,7 @@ def compare_history() -> None:
                 find_place(
                     [
                         any(r.id == answer or r.id[:8] == answer for answer in question["answers"])
-                        for r in search(question[language], None, way)
+                        for r in search(question[language], None, way, repo=REPO)
                     ]
                 )
                 for question in questions
@@ -93,7 +99,7 @@ def compare_code(repo: str) -> None:
                         [
                             r.path == path
                             and any(r.start_line <= a and r.end_line >= b for a, b in targets)
-                            for r in search_code(question[language], way)
+                            for r in search_code(question[language], way, repo=REPO)
                         ]
                     )
                 )

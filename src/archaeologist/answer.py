@@ -46,9 +46,9 @@ class Reply:
     sources: list[Source]
 
 
-def answer_question(question: str, model: str = DEFAULT_MODEL) -> Reply:
+def answer_question(question: str, model: str = DEFAULT_MODEL, repo: str | None = None) -> Reply:
     """Collect the sources for the question and answer from them."""
-    sources = collect(question, rewrite(question, model))
+    sources = collect(question, rewrite(question, model, repo), repo)
     if not sources:
         return Reply([], [])
     return Reply(answer_from(question, sources, model), sources)

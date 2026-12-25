@@ -14,6 +14,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from common import REPO
 from search_metrics import rewrite_all
 from word_search import load
 
@@ -42,7 +43,7 @@ def remember(chat: Callable[..., dict]) -> Callable[..., dict]:
 
 
 def grade(question: dict, queries: list[str], model: str) -> dict:
-    sources = collect(question["russian"], queries)
+    sources = collect(question["russian"], queries, REPO)
     statements = answer.answer_from(question["russian"], sources, model)
     texts = [statement.text for statement in statements]
     verdict = judge.judge(question["russian"], question["answer"], bool(question["sources"]), texts)

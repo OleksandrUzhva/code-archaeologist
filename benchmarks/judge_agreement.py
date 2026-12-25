@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from answer_quality import FOLDER, GRADES, WORKERS, remember
+from common import REPO
 from search_metrics import rewrite_all
 from word_search import load
 
@@ -45,7 +46,7 @@ def prepare() -> list[dict]:
         while found < count and numbers:
             number = numbers.pop()
             question = questions[number - 1]
-            sources = collect(question["russian"], rewritten[number - 1])
+            sources = collect(question["russian"], rewritten[number - 1], REPO)
             try:
                 statements = answer.answer_from(question["russian"], sources, model)
             except ValueError as error:

@@ -26,6 +26,8 @@ RRF_SMOOTHING = 60
 # of a more useful record. These are the messages that git and GitHub write by themselves.
 MERGE_MESSAGE = "^Merge (pull request|branch|branches|remote-tracking branch|tag|commit) "
 
+IN_REPOSITORY = "(%(repo)s::text IS NULL OR r.name = %(repo)s)"
+
 # The filters work before the sorting, so all the results come from the matching records.
 # A filter that is not set is NULL and lets everything through.
 # {score} and {match} depend on the way of searching, see BY_MEANING and BY_WORDS.
@@ -34,6 +36,7 @@ FIND_HISTORY = """
            {score} AS score
     FROM commits c JOIN repositories r ON r.id = c.repo_id
     WHERE {match}
+      AND (%(repo)s::text IS NULL OR r.name = %(repo)s)
       AND NOT c.message ~ %(merge)s
       AND (%(author)s::text IS NULL OR strpos(lower(c.author), lower(%(author)s)) > 0)
       AND (%(start)s::timestamptz IS NULL OR c.authored_at >= %(start)s)
@@ -49,6 +52,7 @@ FIND_HISTORY = """
            {score} AS score
     FROM pull_requests p JOIN repositories r ON r.id = p.repo_id
     WHERE {match}
+      AND (%(repo)s::text IS NULL OR r.name = %(repo)s)
       AND (%(author)s::text IS NULL OR strpos(lower(p.author), lower(%(author)s)) > 0)
       AND (%(start)s::timestamptz IS NULL OR p.created_at >= %(start)s)
       AND (%(end)s::timestamptz IS NULL OR p.created_at < %(end)s)
@@ -70,6 +74,7 @@ FIND_CODE = """
            {score} AS score
     FROM code_chunks c JOIN repositories r ON r.id = c.repo_id
     WHERE {match}
+      AND (%(repo)s::text IS NULL OR r.name = %(repo)s)
     ORDER BY score {order}
     LIMIT %(limit)s
 """
@@ -103,11 +108,17 @@ WEIGH_WORDS = """
                (SELECT count(*) FROM ({texts}) AS t) AS total,
                (SELECT count(*) FROM ({texts}) AS t
                 WHERE t.words @@ quote_literal(word)::tsquery) AS found
-        FROM unnest(tsvector_to_array(search_words(%s))) AS word
+        FROM unnest(tsvector_to_array(search_words(%(question)s))) AS word
     ) AS counts
 """
-HISTORY_TEXTS = "SELECT words FROM commits UNION ALL SELECT words FROM pull_requests"
-CODE_TEXTS = "SELECT words FROM code_chunks"
+# The rarity is counted inside the chosen repository: a word that is common in one project can be
+# rare in another one.
+TEXTS = f"""
+    SELECT t.words FROM {{table}} t JOIN repositories r ON r.id = t.repo_id
+    WHERE {IN_REPOSITORY}
+"""
+HISTORY_TEXTS = " UNION ALL ".join(TEXTS.format(table=t) for t in ("commits", "pull_requests"))
+CODE_TEXTS = TEXTS.format(table="code_chunks")
 
 
 @dataclass
@@ -166,18 +177,21 @@ def search(
     way: str = "best",
     limit: int = LIMIT,
     queries: Iterable[str] = (),
+    repo: str | None = None,
 ) -> list[Result]:
     """Return the best commits and pull requests for the question, the best one first.
+
+    repo is the full name of a repository, without it all the saved ones are searched.
 
     The queries say the same in other words. They only add candidates to the ways best and both,
     the reranker always compares the records with the question itself.
     """
     if way == "best":
-        found = search(question, filters, "both", CANDIDATES, queries)
+        found = search(question, filters, "both", CANDIDATES, queries, repo)
         return sort_by_answer(question, found, [result.text for result in found])[:limit]
     if way == "both":
         lists = [
-            search(text, filters, one, CANDIDATES)
+            search(text, filters, one, CANDIDATES, repo=repo)
             for text in [question, *queries]
             for one in ("meaning", "words")
         ]
@@ -193,6 +207,7 @@ def search(
         "end": start_of_day(end),
         "file": filters.file,
         "limit": limit,
+        "repo": repo,
     }
     if way == "words":
         rows = find_by_words(FIND_HISTORY, question, HISTORY_TEXTS, values)
@@ -233,23 +248,27 @@ def start_of_day(day: date | None) -> datetime | None:
 
 
 def search_code(
-    question: str, way: str = "best", limit: int = LIMIT, queries: Iterable[str] = ()
+    question: str,
+    way: str = "best",
+    limit: int = LIMIT,
+    queries: Iterable[str] = (),
+    repo: str | None = None,
 ) -> list[CodeResult]:
-    """Return the best pieces of the current code, the queries work as in search."""
+    """Return the best pieces of the current code, the queries and repo work as in search."""
     if way == "best":
-        found = search_code(question, "both", CANDIDATES, queries)
+        found = search_code(question, "both", CANDIDATES, queries, repo)
         texts = [f"{code.path}\n{code.signature or ''}\n{code.content}" for code in found]
         return sort_by_answer(question, found, texts)[:limit]
     if way == "both":
         lists = [
-            search_code(text, one, CANDIDATES)
+            search_code(text, one, CANDIDATES, repo=repo)
             for text in [question, *queries]
             for one in ("meaning", "words")
         ]
         joined = join_lists(lists, lambda code: (code.repository, code.path, code.start_line))
         return joined[:limit]
 
-    values = {"limit": limit}
+    values = {"limit": limit, "repo": repo}
     if way == "words":
         rows = find_by_words(FIND_CODE, question, CODE_TEXTS, values)
     else:
@@ -267,6 +286,7 @@ def find_by_meaning(query: str, question: str, task: str, values: dict) -> list[
 
 def find_by_words(query: str, question: str, texts: str, values: dict) -> list[tuple]:
     with db.connect() as conn:
-        weights = dict(conn.execute(WEIGH_WORDS.format(texts=texts), [question]).fetchall())
+        weigh = WEIGH_WORDS.format(texts=texts)
+        weights = dict(conn.execute(weigh, values | {"question": question}).fetchall())
         values = values | {"words": list(weights), "weights": list(weights.values())}
         return conn.execute(query.format(**BY_WORDS), values).fetchall()

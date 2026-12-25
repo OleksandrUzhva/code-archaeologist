@@ -12,6 +12,12 @@ from archaeologist.rerank import RerankerError
 from archaeologist.search import CodeResult, Filters, Result
 
 
+@pytest.fixture(autouse=True)
+def saved_repository(monkeypatch):
+    """The commands that need a repository get it without the database."""
+    monkeypatch.setattr(cli, "choose_repository", lambda name: name or "pallets/flask")
+
+
 def run(monkeypatch, *args):
     monkeypatch.setattr("sys.argv", ["archaeologist", *args])
     cli.main()
@@ -61,7 +67,7 @@ def test_search_prints_results_with_links(monkeypatch, capsys):
     result = Result(
         "commit", "pallets/flask", "abc", datetime(2020, 5, 1), "Remove cache\n\nWhy", 0.274
     )
-    monkeypatch.setattr(cli, "search", lambda question, filters, way: [result])
+    monkeypatch.setattr(cli, "search", lambda question, filters, way, repo: [result])
 
     run(monkeypatch, "search", "почему убрали кэш?")
 
@@ -71,7 +77,7 @@ def test_search_prints_results_with_links(monkeypatch, capsys):
 
 
 def test_search_without_embeddings_suggests_to_run_index(monkeypatch):
-    monkeypatch.setattr(cli, "search", lambda question, filters, way: [])
+    monkeypatch.setattr(cli, "search", lambda question, filters, way, repo: [])
 
     with pytest.raises(SystemExit, match="Run: archaeologist index"):
         run(monkeypatch, "search", "why?")
@@ -86,7 +92,7 @@ def test_search_without_embeddings_suggests_to_run_index(monkeypatch):
     ],
 )
 def test_database_errors_give_clear_messages(monkeypatch, name, args, error, message):
-    def fail(*_):
+    def fail(*_, **__):
         raise error
 
     monkeypatch.setattr(cli, name, fail)
@@ -97,7 +103,9 @@ def test_database_errors_give_clear_messages(monkeypatch, name, args, error, mes
 
 def test_search_passes_the_filters(monkeypatch):
     calls = []
-    monkeypatch.setattr(cli, "search", lambda question, filters, way: calls.append(filters) or [])
+    monkeypatch.setattr(
+        cli, "search", lambda question, filters, way, repo: calls.append(filters) or []
+    )
     options = ["--author", "Anna", "--since", "2021-01-01", "--until", "2021-12-31"]
 
     with pytest.raises(SystemExit, match="match the filters"):
@@ -122,7 +130,9 @@ def test_ask_prints_statements_with_quotes_and_links(monkeypatch, capsys):
         Statement("It was slow", "slow start", SOURCE, True),
         Statement("It is fast", "made up", SOURCE, False),
     ]
-    monkeypatch.setattr(cli, "answer_question", lambda question, model: Reply(statements, [SOURCE]))
+    monkeypatch.setattr(
+        cli, "answer_question", lambda question, model, repo: Reply(statements, [SOURCE])
+    )
 
     run(monkeypatch, "ask", "why?")
 
@@ -135,7 +145,7 @@ def test_ask_prints_statements_with_quotes_and_links(monkeypatch, capsys):
 
 
 def test_ask_admits_that_there_is_no_answer(monkeypatch, capsys):
-    monkeypatch.setattr(cli, "answer_question", lambda question, model: Reply([], [SOURCE]))
+    monkeypatch.setattr(cli, "answer_question", lambda question, model, repo: Reply([], [SOURCE]))
 
     run(monkeypatch, "ask", "why?")
 
@@ -145,14 +155,14 @@ def test_ask_admits_that_there_is_no_answer(monkeypatch, capsys):
 
 
 def test_ask_without_records_suggests_to_run_index(monkeypatch):
-    monkeypatch.setattr(cli, "answer_question", lambda question, model: Reply([], []))
+    monkeypatch.setattr(cli, "answer_question", lambda question, model, repo: Reply([], []))
 
     with pytest.raises(SystemExit, match="Run: archaeologist index"):
         run(monkeypatch, "ask", "why?")
 
 
 def test_ask_explains_that_the_model_is_unavailable(monkeypatch):
-    def fail(question, model):
+    def fail(question, model, repo):
         raise httpx2.ConnectError("refused")
 
     monkeypatch.setattr(cli, "answer_question", fail)
@@ -163,7 +173,7 @@ def test_ask_explains_that_the_model_is_unavailable(monkeypatch):
 
 def test_search_prints_code_with_links(monkeypatch, capsys):
     result = CodeResult("pallets/flask", "src/app.py", "load(path)", 51, 100, "x = 1", 0.314)
-    monkeypatch.setattr(cli, "search_code", lambda question, way: [result])
+    monkeypatch.setattr(cli, "search_code", lambda question, way, repo: [result])
 
     run(monkeypatch, "search", "--code", "how?")
 
@@ -180,7 +190,7 @@ def test_search_in_code_rejects_filters(monkeypatch):
 
 
 def test_search_without_code_suggests_what_to_run(monkeypatch):
-    monkeypatch.setattr(cli, "search_code", lambda question, way: [])
+    monkeypatch.setattr(cli, "search_code", lambda question, way, repo: [])
 
     with pytest.raises(SystemExit, match="Run: archaeologist sync"):
         run(monkeypatch, "search", "--code", "how?")
@@ -189,8 +199,8 @@ def test_search_without_code_suggests_what_to_run(monkeypatch):
 @pytest.mark.parametrize("args", [[], ["--code"]])
 def test_search_by_words_explains_that_nothing_was_found(monkeypatch, args):
     calls = []
-    monkeypatch.setattr(cli, "search", lambda question, filters, way: calls.append(way) or [])
-    monkeypatch.setattr(cli, "search_code", lambda question, way: calls.append(way) or [])
+    monkeypatch.setattr(cli, "search", lambda question, filters, way, repo: calls.append(way) or [])
+    monkeypatch.setattr(cli, "search_code", lambda question, way, repo: calls.append(way) or [])
 
     with pytest.raises(SystemExit, match="have these words|has these words"):
         run(monkeypatch, "search", "--by", "words", *args, "how?")
@@ -200,7 +210,7 @@ def test_search_by_words_explains_that_nothing_was_found(monkeypatch, args):
 
 def test_search_uses_the_best_way_by_default(monkeypatch):
     calls = []
-    monkeypatch.setattr(cli, "search", lambda question, filters, way: calls.append(way) or [])
+    monkeypatch.setattr(cli, "search", lambda question, filters, way, repo: calls.append(way) or [])
 
     with pytest.raises(SystemExit):
         run(monkeypatch, "search", "why?")
@@ -213,7 +223,7 @@ def test_search_uses_the_best_way_by_default(monkeypatch):
     [("search", ["search"]), ("search_code", ["search", "--code"])],
 )
 def test_missing_reranker_is_explained(monkeypatch, name, args):
-    def fail(*_):
+    def fail(*_, **__):
         raise RerankerError("refused")
 
     monkeypatch.setattr(cli, name, fail)
@@ -231,7 +241,7 @@ def test_missing_reranker_is_explained(monkeypatch, name, args):
 def test_ask_passes_the_model_and_explains_its_failure(monkeypatch, args, model):
     calls = []
 
-    def fail(question, model):
+    def fail(question, model, repo):
         calls.append(model)
         raise ClaudeError("limit reached")
 
@@ -240,3 +250,38 @@ def test_ask_passes_the_model_and_explains_its_failure(monkeypatch, args, model)
     with pytest.raises(SystemExit, match="Claude is unavailable: limit reached"):
         run(monkeypatch, "ask", *args, "why?")
     assert calls == [model]
+
+
+@pytest.mark.parametrize(
+    "name, args",
+    [
+        ("search", ["search"]),
+        ("search_code", ["search", "--code"]),
+        ("answer_question", ["ask"]),
+    ],
+)
+def test_repository_is_passed_to_the_search(monkeypatch, name, args):
+    repos = []
+
+    def find(*_, repo=None, **__):
+        repos.append(repo or _[-1])
+        raise RerankerError("stop")
+
+    monkeypatch.setattr(cli, name, find)
+
+    for options in ([], ["--repo", "mutmut"]):
+        with pytest.raises(SystemExit):
+            run(monkeypatch, *args, "why?", *options)
+
+    assert repos == ["pallets/flask", "mutmut"]
+
+
+@pytest.mark.parametrize("args", [["search"], ["search", "--code"], ["ask"]])
+def test_missing_choice_of_a_repository_is_explained(monkeypatch, args):
+    def fail(name):
+        raise ValueError("Choose a repository with --repo: a, b")
+
+    monkeypatch.setattr(cli, "choose_repository", fail)
+
+    with pytest.raises(SystemExit, match="Choose a repository"):
+        run(monkeypatch, *args, "why?")

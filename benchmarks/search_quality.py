@@ -23,9 +23,11 @@ BATCH_SIZE = 32
 
 READ = """
     SELECT left(sha, 8), message, embedding::text FROM commits WHERE embedding IS NOT NULL
+      AND repo_id = (SELECT id FROM repositories WHERE name = 'pallets/flask')
     UNION ALL
     SELECT number::text, concat_ws(E'\\n\\n', title, body), embedding::text
     FROM pull_requests WHERE embedding IS NOT NULL
+      AND repo_id = (SELECT id FROM repositories WHERE name = 'pallets/flask')
 """
 
 

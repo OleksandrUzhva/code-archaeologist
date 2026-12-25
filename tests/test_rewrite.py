@@ -32,3 +32,11 @@ def test_answer_without_queries_is_an_error(migrated_database, monkeypatch) -> N
 
     with pytest.raises(ValidationError):
         rewrite.rewrite("Why?")
+
+
+def test_only_the_chosen_repository_is_named(monkeypatch) -> None:
+    sent = fake_chat(monkeypatch, '{"queries": ["rerun order"]}')
+
+    rewrite.rewrite("Why?", "local", "pytest-dev/pytest-rerunfailures")
+
+    assert sent == [("Repository: pytest-dev/pytest-rerunfailures\nQuestion: Why?", "local")]

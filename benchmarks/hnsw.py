@@ -18,9 +18,11 @@ SIZE = 40_000  # the larger data set, the smaller one is everything in the datab
 READ = """
     SELECT extract(year FROM authored_at)::int, embedding::text
     FROM commits WHERE embedding IS NOT NULL
+      AND repo_id = (SELECT id FROM repositories WHERE name = 'pallets/flask')
     UNION ALL
     SELECT extract(year FROM created_at)::int, embedding::text
     FROM pull_requests WHERE embedding IS NOT NULL
+      AND repo_id = (SELECT id FROM repositories WHERE name = 'pallets/flask')
 """
 # There is not enough real data, so the sum of two random real embeddings makes a new one.
 ADD_SYNTHETIC = """

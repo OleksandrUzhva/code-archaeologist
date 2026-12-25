@@ -13,6 +13,7 @@ from archaeologist.context import Source
 from archaeologist.github import RateLimitError
 from archaeologist.index import index
 from archaeologist.llm import DEFAULT_MODEL, MODELS
+from archaeologist.repositories import choose_repository
 from archaeologist.rerank import RerankerError
 from archaeologist.search import WAYS, Filters, search, search_code
 from archaeologist.summarize import summarize_all
@@ -53,6 +54,9 @@ def main() -> None:
         default="best",
         help="by meaning, by words, in both ways, or both with the reranker (best, the default)",
     )
+    command.add_argument(
+        "--repo", metavar="NAME", help="saved repository, such as flask, if there are several"
+    )
     command.set_defaults(run=run_search)
 
     command = commands.add_parser("ask", help="answer a question from the saved history")
@@ -62,6 +66,9 @@ def main() -> None:
         choices=MODELS,
         default=DEFAULT_MODEL,
         help="Claude with your subscription (default) or the local model",
+    )
+    command.add_argument(
+        "--repo", metavar="NAME", help="saved repository, such as flask, if there are several"
     )
     command.set_defaults(run=run_ask)
 
@@ -123,14 +130,22 @@ def parse_date(text: str) -> date:
         raise argparse.ArgumentTypeError(f"{text} is not a date like 2021-12-31") from None
 
 
+def get_repository(name: str | None) -> str | None:
+    try:
+        return choose_repository(name)
+    except ValueError as error:
+        sys.exit(str(error))
+
+
 def run_search(args: argparse.Namespace) -> None:
     filters = Filters(args.author, args.since, args.until, args.file)
     if args.code:
         if filters != Filters():
             sys.exit("The filters do not work with --code")
-        return run_search_code(args.question, args.by)
+        return run_search_code(args.question, args.by, get_repository(args.repo))
+    repo = get_repository(args.repo)
     try:
-        results = search(args.question, filters, args.by)
+        results = search(args.question, filters, args.by, repo=repo)
     except httpx2.HTTPError as error:
         sys.exit(f"The embedding model is unavailable: {error}")
     if not results and args.by == "words":
@@ -144,9 +159,9 @@ def run_search(args: argparse.Namespace) -> None:
         print(f"    {result.url}")
 
 
-def run_search_code(question: str, way: str) -> None:
+def run_search_code(question: str, way: str, repo: str | None) -> None:
     try:
-        results = search_code(question, way)
+        results = search_code(question, way, repo=repo)
     except httpx2.HTTPError as error:
         sys.exit(f"The embedding model is unavailable: {error}")
     if not results and way == "words":
@@ -161,8 +176,9 @@ def run_search_code(question: str, way: str) -> None:
 
 
 def run_ask(args: argparse.Namespace) -> None:
+    repo = get_repository(args.repo)
     try:
-        reply = answer_question(args.question, args.model)
+        reply = answer_question(args.question, args.model, repo)
     except ClaudeError as error:
         sys.exit(
             f"Claude is unavailable: {error}. "

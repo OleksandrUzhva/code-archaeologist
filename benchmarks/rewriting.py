@@ -8,6 +8,7 @@ Usage: uv run --env-file .env python benchmarks/rewriting.py path/to/flask [clau
 import sys
 
 from code_quality import find_lines
+from common import REPO
 from word_search import find_place, load
 
 from archaeologist.git_history import read_files
@@ -19,12 +20,12 @@ FOUND = 50
 
 def compare_history(model: str, ways: list[str]) -> None:
     questions = load("search_questions.json")
-    rewritten = [rewrite(question["russian"], model) for question in questions]
+    rewritten = [rewrite(question["russian"], model, REPO) for question in questions]
     for way in ways:
         for name, all_queries in [("question", [[]] * len(questions)), ("+ queries", rewritten)]:
             places = []
             for question, queries in zip(questions, all_queries, strict=True):
-                found = search(question["russian"], None, way, FOUND, queries)
+                found = search(question["russian"], None, way, FOUND, queries, REPO)
                 places.append(
                     find_place(
                         [
@@ -39,14 +40,14 @@ def compare_history(model: str, ways: list[str]) -> None:
 def compare_code(repo: str, model: str, ways: list[str]) -> None:
     sources = dict(read_files(repo, ".py"))
     questions = load("code_questions.json")
-    rewritten = [rewrite(question["russian"], model) for question in questions]
+    rewritten = [rewrite(question["russian"], model, REPO) for question in questions]
     for way in ways:
         for name, all_queries in [("question", [[]] * len(questions)), ("+ queries", rewritten)]:
             places = []
             for question, queries in zip(questions, all_queries, strict=True):
                 path = question["path"]
                 targets = [find_lines(sources[path], one) for one in question["functions"]]
-                found = search_code(question["russian"], way, FOUND, queries)
+                found = search_code(question["russian"], way, FOUND, queries, REPO)
                 places.append(
                     find_place(
                         [

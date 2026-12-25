@@ -53,13 +53,13 @@ class Source:
 WAY = "both"
 
 
-def collect(question: str, queries: Iterable[str] = ()) -> list[Source]:
+def collect(question: str, queries: Iterable[str] = (), repo: str | None = None) -> list[Source]:
     """Find the history and the code for the question, the most useful texts first.
 
     The queries are the same question in other words.
     """
-    found = search(question, way=WAY, limit=MAX_FOUND, queries=queries)
-    pieces = search_code(question, way=WAY, limit=MAX_CODE, queries=queries)
+    found = search(question, way=WAY, limit=MAX_FOUND, queries=queries, repo=repo)
+    pieces = search_code(question, way=WAY, limit=MAX_CODE, queries=queries, repo=repo)
     code = [describe_code(piece) for piece in pieces]
     with db.connect() as conn:
         records = remove_repeats(conn, found)[:MAX_RECORDS]

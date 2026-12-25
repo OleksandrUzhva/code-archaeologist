@@ -3,12 +3,27 @@
 import statistics
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from archaeologist.embed import QUESTION_TASK, embed
 
 LIMIT = 10
-# The questions are about this project, other saved ones must not get into the results.
+# The older questions are about this project, other saved ones must not get into the results.
 REPO = "pallets/flask"
+
+
+@dataclass(frozen=True)
+class Project:
+    """A saved repository with the questions about it."""
+
+    repo: str
+    questions: str
+
+
+FLASK = Project(REPO, "answer_questions.json")
+# A small project that a model knows worse. Most of the questions are about changes made in 2026.
+RERUNFAILURES = Project("pytest-dev/pytest-rerunfailures", "answer_questions_rerunfailures.json")
+PROJECTS = {"flask": FLASK, "rerunfailures": RERUNFAILURES}
 
 # Russian questions check that the search works across languages.
 QUESTIONS = [

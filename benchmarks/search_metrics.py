@@ -12,7 +12,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from common import REPO
+from common import FLASK, Project
 from word_search import find_place, load
 
 from archaeologist import db
@@ -33,16 +33,18 @@ CACHE_FILE = Path(__file__).parent / ".cache" / "queries.json"
 WORKERS = 4
 
 
-def rewrite_all(questions: list[str], model: str) -> list[list[str]]:
+def rewrite_all(questions: list[str], model: str, repo: str) -> list[list[str]]:
     """Return the queries for every question, ask the model only for the missing ones."""
     cache = json.loads(CACHE_FILE.read_text(encoding="utf-8")) if CACHE_FILE.exists() else {}
     prompt = PROMPT_FILE.read_text(encoding="utf-8")
-    keys = [hashlib.sha256(f"{model}\n{prompt}\n{q}".encode()).hexdigest() for q in questions]
+    keys = [
+        hashlib.sha256(f"{model}\n{prompt}\n{repo}\n{q}".encode()).hexdigest() for q in questions
+    ]
     missing = [(key, q) for key, q in zip(keys, questions, strict=True) if key not in cache]
     print(f"{len(missing)} questions for the model, {len(keys) - len(missing)} from the file")
     CACHE_FILE.parent.mkdir(exist_ok=True)
     with ThreadPoolExecutor(WORKERS) as pool:
-        answers = pool.map(lambda item: rewrite(item[1], model, REPO), missing)
+        answers = pool.map(lambda item: rewrite(item[1], model, repo), missing)
         for (key, _), queries in zip(missing, answers, strict=True):
             cache[key] = queries
             # Saved after every answer: an error must not waste the previous ones.
@@ -54,9 +56,9 @@ def is_right(record: Result, sources: list[str]) -> bool:
     return record.id in sources or (record.kind == "commit" and record.id[:8] in sources)
 
 
-def measure(question: dict, queries: list[str]) -> tuple[int | None, bool]:
+def measure(question: dict, queries: list[str], repo: str) -> tuple[int | None, bool]:
     """Return the place of the first right record and whether the model gets to read it."""
-    found = search(question["russian"], way=WAY, limit=MAX_FOUND, queries=queries, repo=REPO)
+    found = search(question["russian"], way=WAY, limit=MAX_FOUND, queries=queries, repo=repo)
     with db.connect() as conn:
         records = remove_repeats(conn, found)
         place = find_place([is_right(record, question["sources"]) for record in records])
@@ -65,11 +67,13 @@ def measure(question: dict, queries: list[str]) -> tuple[int | None, bool]:
     return place, place is not None and records[place - 1].url in urls
 
 
-def measure_all(model: str) -> list[tuple[int | None, bool]]:
+def measure_all(model: str, project: Project) -> list[tuple[int | None, bool]]:
     """Measure all the questions that have an answer, with the queries of the model."""
-    questions = [question for question in load("answer_questions.json") if question["sources"]]
-    rewritten = rewrite_all([question["russian"] for question in questions], model)
-    return [measure(q, queries) for q, queries in zip(questions, rewritten, strict=True)]
+    questions = [question for question in load(project.questions) if question["sources"]]
+    rewritten = rewrite_all([question["russian"] for question in questions], model, project.repo)
+    return [
+        measure(q, queries, project.repo) for q, queries in zip(questions, rewritten, strict=True)
+    ]
 
 
 def show(name: str, results: list[tuple[int | None, bool]]) -> None:
@@ -84,10 +88,13 @@ def show(name: str, results: list[tuple[int | None, bool]]) -> None:
 if __name__ == "__main__":
     model = "local" if "local" in sys.argv else "claude"
     # There is nothing to find for the questions without an answer.
-    questions = [q for q in load("answer_questions.json") if q["sources"]]
-    rewritten = rewrite_all([q["russian"] for q in questions], model)
+    questions = [q for q in load(FLASK.questions) if q["sources"]]
+    rewritten = rewrite_all([q["russian"] for q in questions], model, FLASK.repo)
     for name, all_queries in [("question", [[]] * len(questions)), ("+ queries", rewritten)]:
-        results = [measure(q, queries) for q, queries in zip(questions, all_queries, strict=True)]
+        results = [
+            measure(q, queries, FLASK.repo)
+            for q, queries in zip(questions, all_queries, strict=True)
+        ]
         for kind in ("names", "plain"):
             chosen = [r for q, r in zip(questions, results, strict=True) if q["kind"] == kind]
             show(f"{name}, {kind}", chosen)

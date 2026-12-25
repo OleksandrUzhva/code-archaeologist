@@ -1,0 +1,93 @@
+[
+  {
+    "kind": "plain",
+    "russian": "Почему тест, который ни разу не запускался, мог считаться успешным?",
+    "english": "Why could a test that never ran be reported as passed?",
+    "answer": "Если число перезапусков было отрицательным, тест не запускался вообще: предел проверяли ещё до первого запуска. Теперь число перезапусков ограничивает только повторы, а первый запуск выполняется всегда.",
+    "sources": ["360", "968fb6c1", "359"]
+  },
+  {
+    "kind": "plain",
+    "russian": "Почему один из тестов проекта оставался зелёным, даже если поведение ломали?",
+    "english": "Why did one of the tests of the project stay green even when the behaviour was broken?",
+    "answer": "Тест собирал параметры командной строки, но не передавал их при запуске, поэтому они не проверялись. Теперь параметры передаются.",
+    "sources": ["348", "0b0843a8"]
+  },
+  {
+    "kind": "plain",
+    "russian": "Почему данные, которые тест записал в self, попадали в следующую попытку?",
+    "english": "Why did the data that a test saved in self get into the next attempt?",
+    "answer": "При перезапуске использовался тот же объект тестового класса, что и в упавшей попытке, поэтому попытки не были независимыми. Теперь для каждого перезапуска создаётся новый объект.",
+    "sources": ["340", "6df6fb59", "268"]
+  },
+  {
+    "kind": "plain",
+    "russian": "Почему число перезапусков, записанное в файле настроек обычным числом, молча не работало?",
+    "english": "Why was the number of reruns silently ignored when it was written as a plain number in the settings file?",
+    "answer": "Настройка была объявлена как строка, а в TOML число остаётся числом. Ошибку типа перехватывали и настройку отбрасывали без сообщения. Теперь числа принимаются, а со старыми версиями pytest появляется понятная ошибка.",
+    "sources": ["395", "cbcc89ce"]
+  },
+  {
+    "kind": "plain",
+    "russian": "Зачем добавили показ ошибок всех неудачных попыток, а не только последней?",
+    "english": "Why was it added to show the errors of all the failed attempts and not only of the last one?",
+    "answer": "Раньше была видна только ошибка последней попытки, а ошибки предыдущих терялись, особенно если тест в итоге проходил. Поэтому было трудно понять, почему тест нестабилен.",
+    "sources": ["329", "4a00faca", "156"]
+  },
+  {
+    "kind": "plain",
+    "russian": "Почему тест не перезапускался, если нужная ошибка была завёрнута в другую?",
+    "english": "Why was a test not rerun if the expected error was wrapped in another one?",
+    "answer": "Фильтр сравнивал только внешнюю ошибку и не смотрел на ту, что её вызвала. Теперь проверяется вся цепочка ошибок.",
+    "sources": ["364", "4220386e", "353"]
+  },
+  {
+    "kind": "plain",
+    "russian": "Почему проверки параллельного запуска раньше не выполнялись на сервере?",
+    "english": "Why were the checks of parallel runs not executed on the server before?",
+    "answer": "На сервере проверок не был установлен pytest-xdist, поэтому такие тесты везде пропускались. Добавили отдельный запуск, где он установлен.",
+    "sources": ["354", "d784cdda"]
+  },
+  {
+    "kind": "plain",
+    "russian": "Почему после ошибки при уборке за тестом не выполнялась уборка для всего модуля и сессии?",
+    "english": "Why was the cleanup of the whole module and session skipped after an error in the cleanup of a test?",
+    "answer": "Код очищал весь список незавершённой уборки, а не только запись упавшего теста, и вместе с ней терялась уборка модуля и сессии. Теперь удаляется только запись этого теста.",
+    "sources": ["319", "d9ef70e5", "314"]
+  },
+  {
+    "kind": "plain",
+    "russian": "Почему при параллельном запуске появлялось предупреждение о незакрытом соединении?",
+    "english": "Why did a warning about an unclosed connection appear in parallel runs?",
+    "answer": "Рабочие процессы подключались к общей базе состояния тестов, но не закрывали соединение при завершении. Теперь они его закрывают.",
+    "sources": ["397", "35024b6b"]
+  },
+  {
+    "kind": "plain",
+    "russian": "Почему описание изменений теперь пишут в отдельных файлах, а не в общем списке?",
+    "english": "Why are the descriptions of changes now written in separate files and not in the common list?",
+    "answer": "Все правили один и тот же файл, и изменения разных авторов конфликтовали. Теперь общий список собирают из отдельных файлов при выпуске версии.",
+    "sources": ["341", "81141e09"]
+  },
+  {
+    "kind": "none",
+    "russian": "Зачем в проект добавили автоматический поиск нестабильных тестов?",
+    "english": "Why was an automatic search for flaky tests added to the project?",
+    "answer": "Ответа нет: его не добавили. Такую возможность предлагали в PR 146, но этот PR закрыли и не приняли.",
+    "sources": []
+  },
+  {
+    "kind": "none",
+    "russian": "Почему упавшие тесты стали перезапускаться по умолчанию, без настройки?",
+    "english": "Why did failed tests start to be rerun by default, without any settings?",
+    "answer": "Ответа нет: без настройки упавшие тесты не перезапускаются.",
+    "sources": []
+  },
+  {
+    "kind": "none",
+    "russian": "Почему проект запретил новые версии pytest, начиная с 8.2?",
+    "english": "Why did the project forbid new versions of pytest, starting with 8.2?",
+    "answer": "Ответа нет: такого ограничения не ввели. Его предлагали в PR 294, но этот PR закрыли и не приняли.",
+    "sources": []
+  }
+]

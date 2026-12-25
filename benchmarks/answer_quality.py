@@ -1,6 +1,6 @@
 """Let a model grade the answers of the ask command.
 
-Usage: uv run --env-file .env python benchmarks/answer_quality.py [claude|local]
+Usage: uv run --env-file .env python benchmarks/answer_quality.py [claude|local] [project]
 
 claude or local writes the answers, the judge is always Claude. The replies of the models are kept
 in files, so only new requests use the limits of the subscription.
@@ -14,7 +14,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from common import REPO
+from common import PROJECTS, Project
 from search_metrics import rewrite_all
 from word_search import load
 
@@ -42,8 +42,8 @@ def remember(chat: Callable[..., dict]) -> Callable[..., dict]:
     return ask_once
 
 
-def grade(question: dict, queries: list[str], model: str) -> dict:
-    sources = collect(question["russian"], queries, REPO)
+def grade(question: dict, queries: list[str], model: str, repo: str) -> dict:
+    sources = collect(question["russian"], queries, repo)
     statements = answer.answer_from(question["russian"], sources, model)
     texts = [statement.text for statement in statements]
     verdict = judge.judge(question["russian"], question["answer"], bool(question["sources"]), texts)
@@ -58,11 +58,11 @@ def grade(question: dict, queries: list[str], model: str) -> dict:
     }
 
 
-def grade_all(model: str) -> list[dict]:
-    questions = load("answer_questions.json")
-    rewritten = rewrite_all([question["russian"] for question in questions], model)
+def grade_all(model: str, project: Project) -> list[dict]:
+    questions = load(project.questions)
+    rewritten = rewrite_all([question["russian"] for question in questions], model, project.repo)
     with ThreadPoolExecutor(WORKERS) as pool:
-        return list(pool.map(grade, questions, rewritten, [model] * len(questions)))
+        return list(pool.map(lambda q, r: grade(q, r, model, project.repo), questions, rewritten))
 
 
 def show(name: str, results: list[dict]) -> None:
@@ -73,8 +73,9 @@ def show(name: str, results: list[dict]) -> None:
 if __name__ == "__main__":
     model = "local" if "local" in sys.argv else "claude"
     answer.chat, judge.chat = remember(answer.chat), remember(judge.chat)
-    results = grade_all(model)
-    file = FOLDER / f"graded_{model}.json"
+    name = "rerunfailures" if "rerunfailures" in sys.argv else "flask"
+    results = grade_all(model, PROJECTS[name])
+    file = FOLDER / f"graded_{name}_{model}.json"
     file.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     for number, result in enumerate(results, start=1):
         if result["grade"] != "correct":

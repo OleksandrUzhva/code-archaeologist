@@ -181,7 +181,9 @@ Other results:
 - 5 questions have no answer in the history and an empty list of sources: a false claim, a rejected proposal, or a decision without a recorded reason. They check that the system admits it does not know.
 - The answers were compared with the descriptions and the code of the pull requests. An answer holds only what a source says and only what the question asks about.
 - The set is still small. Many questions and answers were written or edited with the help of Claude, which also answers in `ask`, so the two may share mistakes.
-- All the questions are about one well-known project that Claude may remember.
+- All these questions are about one well-known project that Claude may remember.
+
+`answer_questions_rerunfailures.json` has 13 questions about [pytest-rerunfailures](https://github.com/pytest-dev/pytest-rerunfailures), a much smaller project. They are in plain words, 10 of them are about changes made in 2026, and 3 have no answer.
 
 ## Search of the ask command
 
@@ -256,7 +258,7 @@ The judge above sees only the expected answer. Here Claude Sonnet reads the sour
 
 ## Run
 
-**`make eval` measures the whole `ask` command**: the search, the grades of the judge and the support of the sources. It adds a row to [results.md](results.md) with the date and the commit. A plus after the commit means that the code had changes that were not committed, so this commit alone does not give the same result. Saved replies of Claude are used again, and only what has changed needs new requests.
+**`make eval` measures the whole `ask` command**: the search, the grades of the judge and the support of the sources. It adds a row for each of the two projects to [results.md](results.md) with the date and the commit. Both have to be saved in the database. A plus after the commit means that the code had changes that were not committed, so this commit alone does not give the same result. Saved replies of Claude are used again, and only what has changed needs new requests.
 
 The other scripts measure one part each and show the details.
 

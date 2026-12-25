@@ -1,4 +1,4 @@
-"""Run all the evaluations of the ask command and add a row to results.md.
+"""Run all the evaluations of the ask command and add a row for every project to results.md.
 
 Usage: make eval
 
@@ -13,6 +13,7 @@ from pathlib import Path
 
 from answer_faithfulness import check_all, check_controls
 from answer_quality import grade_all, remember
+from common import PROJECTS, Project
 from search_metrics import measure_all
 
 from archaeologist import answer, faithfulness, judge, rewrite
@@ -39,13 +40,11 @@ def count(chat: Callable[..., dict]) -> Callable[..., dict]:
     return ask
 
 
-def evaluate() -> dict[str, str]:
-    # The version is taken first: the code could be changed while the evaluation is running.
-    version = get_version(ROOT, *CODE)
-    places = [place for place, _ in measure_all(MODEL)]
-    graded = grade_all(MODEL)
+def evaluate(name: str, project: Project, version: str) -> dict[str, str]:
+    places = [place for place, _ in measure_all(MODEL, project)]
+    graded = grade_all(MODEL, project)
     controls = check_controls()
-    checked = sum(check_all(MODEL), [])
+    checked = sum(check_all(MODEL, project), [])
 
     correct = [one for one in graded if one["grade"] == "correct"]
     hidden = [one for one in graded if one["kind"] == "none"]
@@ -55,6 +54,7 @@ def evaluate() -> dict[str, str]:
     return {
         "Date": f"{date.today()}",
         "Commit": f"`{version}`",
+        "Project": name,
         "Recall@10": f"{get_recall(places, 10):.2f}",
         "Recall@8": f"{get_recall(places, 8):.2f}",
         "MRR": f"{get_mrr(places):.2f}",
@@ -69,7 +69,11 @@ if __name__ == "__main__":
     rewrite.chat = count(rewrite.chat)
     for module in (answer, judge, faithfulness):
         module.chat = remember(count(module.chat))
-    row = evaluate()
-    add_row(RESULTS_FILE, row)
-    print(json.dumps(row, ensure_ascii=False, indent=2))
-    print(f"New requests to Claude: {requests}. The row is added to {RESULTS_FILE}")
+    # The version is taken first: the code could be changed while the evaluation is running.
+    version = get_version(ROOT, *CODE)
+    # The rows are added together at the end, so an error does not leave a half of them.
+    rows = [evaluate(name, project, version) for name, project in PROJECTS.items()]
+    for row in rows:
+        add_row(RESULTS_FILE, row)
+        print(json.dumps(row, ensure_ascii=False, indent=2))
+    print(f"New requests to Claude: {requests}. The rows are added to {RESULTS_FILE}")

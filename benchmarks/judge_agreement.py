@@ -36,7 +36,7 @@ RESULT_FILE = Path(__file__).parent / "judge_agreement.json"
 def prepare() -> list[dict]:
     """Choose random questions, every one is used only once."""
     questions = load("answer_questions.json")
-    rewritten = rewrite_all([question["russian"] for question in questions], "claude")
+    rewritten = rewrite_all([question["russian"] for question in questions], "claude", REPO)
     numbers = [number for number in range(1, len(questions) + 1) if number not in KNOWN]
     chance = random.Random(5)
     chance.shuffle(numbers)

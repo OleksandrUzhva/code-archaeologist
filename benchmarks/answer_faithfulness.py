@@ -1,6 +1,6 @@
 """Check whether the sources support every statement in the answers of the ask command.
 
-Usage: uv run --env-file .env python benchmarks/answer_faithfulness.py [claude|local]
+Usage: uv run --env-file .env python benchmarks/answer_faithfulness.py [claude|local] [project]
 
 First the check itself is tested on control statements whose results are known. The answers are
 the same as in answer_quality.py and come from the same files.
@@ -11,7 +11,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from answer_quality import FOLDER, WORKERS, remember
-from common import REPO
+from common import PROJECTS, Project
 from search_metrics import rewrite_all
 from word_search import load
 
@@ -31,8 +31,8 @@ def check_control(control: dict) -> list[dict]:
     ]
 
 
-def check_answer(question: str, queries: list[str], model: str) -> list[dict]:
-    statements = answer.answer_from(question, collect(question, queries, REPO), model)
+def check_answer(question: str, queries: list[str], model: str, repo: str) -> list[dict]:
+    statements = answer.answer_from(question, collect(question, queries, repo), model)
     checks = faithfulness.check_statements(statements)
     return [
         {
@@ -52,18 +52,21 @@ def check_controls() -> list[dict]:
         return sum(pool.map(check_control, load("check_controls.json")), [])
 
 
-def check_all(model: str) -> list[list[dict]]:
+def check_all(model: str, project: Project) -> list[list[dict]]:
     """Return the checks of every answer, an empty list for an answer without statements."""
-    questions = [question["russian"] for question in load("answer_questions.json")]
-    rewritten = rewrite_all(questions, model)
+    questions = [question["russian"] for question in load(project.questions)]
+    rewritten = rewrite_all(questions, model, project.repo)
     with ThreadPoolExecutor(WORKERS) as pool:
-        return list(pool.map(check_answer, questions, rewritten, [model] * len(questions)))
+        return list(
+            pool.map(lambda q, r: check_answer(q, r, model, project.repo), questions, rewritten)
+        )
 
 
 if __name__ == "__main__":
     model = "local" if "local" in sys.argv else "claude"
     answer.chat, faithfulness.chat = remember(answer.chat), remember(faithfulness.chat)
-    controls, found = check_controls(), check_all(model)
+    name = "rerunfailures" if "rerunfailures" in sys.argv else "flask"
+    controls, found = check_controls(), check_all(model, PROJECTS[name])
 
     right = sum(one["supported"] == one["expected"] for one in controls)
     print(f"Control statements judged correctly: {right} of {len(controls)}")
@@ -83,6 +86,6 @@ if __name__ == "__main__":
     print(f"\nStatements supported: {sum(s['supported'] for s in statements)} of {len(statements)}")
     print(f"Quotes found: {sum(s['quote_found'] for s in statements)} of {len(statements)}")
     print(f"Answers with every statement supported: {clean} of {len(answers)}")
-    file = FOLDER / f"checked_{model}.json"
+    file = FOLDER / f"checked_{name}_{model}.json"
     file.write_text(json.dumps(found, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"All the checks: {file}")

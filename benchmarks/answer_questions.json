@@ -1,179 +1,209 @@
 [
   {
+    "kind": "names",
     "russian": "Какое решение приняли, чтобы решить проблему с тем, как различать логи в разных приложениях?",
     "english": "What was decided to solve the problem of telling apart the logs of different applications?",
     "answer": "В 2019 году изменили имя логгера с flask.app на app.name, что привело к тому, что логи в разных приложениях теперь можно различать.",
     "sources": ["3282", "df470aec", "6665c91e", "2866"]
   },
   {
+    "kind": "names",
     "russian": "Почему в тесте отправки файла время последнего изменения файла стали брать в UTC, а не в местном часовом поясе?",
     "english": "Why did the test for sending a file start to take the last modified time of the file in UTC instead of the local time zone?",
     "answer": "Тест брал местное время файла, а сравнивал его с временем в UTC. Поэтому он падал на машинах с часовым поясом, отличным от UTC. Исправили только тест.",
     "sources": ["2242", "bf6910a6", "7005c2d5"]
   },
   {
+    "kind": "names",
     "russian": "Почему flask.json_available вернули с предупреждением об устаревании, если flask.json всегда доступен?",
     "english": "Why was flask.json_available brought back with a deprecation warning if flask.json is always available?",
     "answer": "Флаг временно вернули, чтобы не ломать популярные расширения, которые его ещё используют. При проверке флага появляется предупреждение об устаревании, удалить его планировали в Flask 2.0.0.",
     "sources": ["3292", "1617202d", "1a6696da", "3288"]
   },
   {
+    "kind": "names",
     "russian": "Почему удалили тест заголовка Host с не-ASCII символами?",
     "english": "Why was the test of the Host header with non-ASCII characters removed?",
     "answer": "Тест был некорректным: заголовок Host не может содержать символы не-ASCII, поэтому тест проверял недопустимый случай. Его добавили, видимо, из-за путаницы с обработкой строк в Python 2 и 3.",
     "sources": ["5962", "91c6b3fe", "7ef2946f", "5961"]
   },
   {
+    "kind": "names",
     "russian": "Почему файл, указанный через -e, теперь важнее стандартных файлов окружения?",
     "english": "Why does the file given with -e now take precedence over the default environment files?",
     "answer": "Человек сам указывает файл через -e и ждёт, что настройки возьмутся из него. Раньше их перекрывали значения из .env и .flaskenv, которые Flask находит сам. Теперь файл из -e важнее этих двух.",
     "sources": ["5630", "2c316030", "7522c4bc", "5628"]
   },
   {
+    "kind": "names",
     "russian": "Почему для Flask 1.1.x решили ограничить максимальные версии зависимостей, хотя обычно советуют приложениям фиксировать их самостоятельно?",
     "english": "Why was it decided to set maximum versions of the dependencies for Flask 1.1.x, although applications are usually advised to pin them themselves?",
     "answer": "Из-за отсутствия верхней границы человек мог получить Werkzeug 2.0, несовместимый с Flask 1.1, и столкнуться с ошибками приложения. Flask 2.0 становится новой базовой версией, а ветка 1.1.x больше не поддерживается. Для будущих релизов такой подход не планируют: приложениям советуют фиксировать зависимости самостоятельно.",
     "sources": ["4047", "6d8b4ce9", "ae647b57", "4043"]
   },
   {
+    "kind": "names",
     "russian": "Почему Flask стал обращаться к hashlib.sha1 только при использовании, а не при импорте?",
     "english": "Why did Flask start to access hashlib.sha1 only when it is used and not at import time?",
     "answer": "В некоторых FIPS-сборках hashlib.sha1 нет, и раньше Flask мог упасть уже при импорте. Теперь ошибка возникнет только при использовании SHA-1, так что разработчик успеет заменить алгоритм после импорта.",
     "sources": ["5460", "db461112", "b7393909", "5448"]
   },
   {
+    "kind": "names",
     "russian": "Почему в примере Quickstart имя стали передавать через query-параметр, а не в URL-пути?",
     "english": "Why does the Quickstart example now pass the name in a query parameter and not in the URL path?",
     "answer": "В примере Quickstart имя передавалось в URL-пути, поэтому слэш в </script> приводил к 404. Теперь имя передают как query-параметр: можно увидеть, что HTML-экранирование показывает тег как текст, а без него скрипт выполняется.",
     "sources": ["5742", "0f839582", "c56c5ec7"]
   },
   {
+    "kind": "names",
     "russian": "Почему добавили app.test_cli_runner, если в Click уже есть CliRunner?",
     "english": "Why was app.test_cli_runner added if Click already has CliRunner?",
     "answer": "Обычному CliRunner нужно вручную передать ScriptInfo с приложением, иначе команды app.cli падают. app.test_cli_runner сам передаёт ScriptInfo с тестируемым приложением. Благодаря этому CLI-команды Flask можно вызывать в тестах по имени без ручной настройки runner.",
     "sources": ["2636", "cf5525f9", "4a7db664"]
   },
   {
+    "kind": "names",
     "russian": "Почему workflow публикации скачивает артефакты по artifact-id, а не по имени?",
     "english": "Why does the publish workflow download artifacts by artifact-id and not by name?",
     "answer": "Артефакт с тем же именем может перезаписать другой запуск. Скачивание по точному artifact-id снижает риск подмены артефакта между загрузкой и скачиванием и делает сборки более предсказуемыми.",
     "sources": ["5795", "4dd52ca9", "1292419d"]
   },
   {
+    "kind": "names",
     "russian": "Почему для публикации в PyPI настроили доверие через GitHub OIDC вместо API-токена в секретах?",
     "english": "Why was trust through GitHub OIDC set up for publishing to PyPI instead of an API token in the secrets?",
     "answer": "Раньше нужно было создать API-токен и хранить его в секретах. Теперь GitHub Actions подтверждает свою личность через OIDC, а PyPI доверяет этому workflow напрямую и временно. Публикация проходит без сохранённого токена.",
     "sources": ["5059", "f7d9956c", "49498a32"]
   },
   {
+    "kind": "names",
     "russian": "Почему CLI теперь показывает сообщение об ошибке загрузки приложения при поиске команды?",
     "english": "Why does the CLI now show the error message about loading the app when it looks up a command?",
     "answer": "Увидев только «command not found», человек стал бы искать проблему в имени команды, хотя на самом деле CLI не смог загрузить приложение. Теперь CLI показывает и саму ошибку загрузки.",
     "sources": ["3711", "25357078", "66384324", "2741"]
   },
   {
+    "kind": "names",
     "russian": "Почему добавили настройку init_every_request?",
     "english": "Why was the init_every_request setting added?",
     "answer": "Раньше объект view-класса создавался заново при каждом запросе. Это неэффективно, особенно если в __init__ есть медленная подготовка. С init_every_request=False переиспользуется один объект, и __init__ не выполняется повторно.",
     "sources": ["4624", "6e232395", "db3187fd", "2520"]
   },
   {
+    "kind": "names",
     "russian": "Почему в тестах с намеренно неправильным именем сервера стали подавлять предупреждения?",
     "english": "Why did the tests with a deliberately wrong server name start to suppress warnings?",
     "answer": "После обновления Werkzeug такие тесты падали: фикстура считала любое предупреждение ошибкой, хотя сам запрос по-прежнему получал ожидаемый 404. Ошибки во Flask не было, изменилось поведение Werkzeug. Поэтому в этих тестах предупреждение подавили.",
     "sources": ["3261", "dbd4520c", "46a67b67"]
   },
   {
+    "kind": "names",
     "russian": "Почему Flask отказался от simplejson в пользу встроенного JSON-модуля Python?",
     "english": "Why did Flask drop simplejson in favour of the JSON module built into Python?",
     "answer": "В современном Python simplejson вряд ли заметно лучше встроенного модуля json. Кому он нужен, может подключить его сам.",
     "sources": ["3562", "c43edfc7", "e69b49bd", "3555"]
   },
   {
+    "kind": "none",
     "russian": "Почему Flask перешёл с Jinja на Mako?",
     "english": "Why did Flask move from Jinja to Mako?",
     "answer": "Ответа нет: Flask не переходил на Mako и по-прежнему использует Jinja.",
     "sources": []
   },
   {
+    "kind": "none",
     "russian": "Зачем во Flask добавили встроенную поддержку GraphQL?",
     "english": "Why was built-in support for GraphQL added to Flask?",
     "answer": "Ответа нет: встроенной поддержки GraphQL во Flask не появлялось.",
     "sources": []
   },
   {
+    "kind": "none",
     "russian": "Почему во Flask добавили встроенное ограничение числа запросов?",
     "english": "Why was built-in rate limiting added to Flask?",
     "answer": "Ответа нет: ограничение не добавили. Его предлагали в PR 5853, но этот PR закрыли и не приняли.",
     "sources": []
   },
   {
+    "kind": "none",
     "russian": "Почему портом по умолчанию изначально выбрали 5000?",
     "english": "Why was 5000 originally chosen as the default port?",
     "answer": "Ответа нет: причина первоначального выбора в истории не записана. В issue 4328 объясняется только, почему порт не меняют.",
     "sources": []
   },
   {
+    "kind": "none",
     "russian": "Почему для Flask выбрали лицензию BSD, а не MIT?",
     "english": "Why was the BSD license chosen for Flask and not MIT?",
     "answer": "Ответа нет: причина выбора лицензии в истории не записана.",
     "sources": []
   },
   {
+    "kind": "plain",
     "russian": "Почему вход, выполненный на основном сайте, перестал сам действовать на его поддоменах?",
     "english": "Why did a login on the main site stop working on its subdomains by itself?",
     "answer": "Раньше Flask привязывал cookie сессии к имени сервера из настроек, и браузер отправлял её на все поддомены. Это менее безопасно. Теперь домен по умолчанию не указывают, и cookie уходит только на тот адрес, который её поставил.",
     "sources": ["5054", "c24f8c81", "c9a5660c", "5051"]
   },
   {
+    "kind": "plain",
     "russian": "Почему сервер разработки стал сразу сообщать об ошибке в коде при запуске?",
     "english": "Why did the development server start to report an error in the code right at startup?",
     "answer": "Раньше ошибка была видна только при первом открытии страницы. Теперь при запуске приложение загружается сразу. Если ошибка появится позже, во время правок, сервер продолжит работать.",
     "sources": ["3434", "240a1105", "bfa9aceb", "3431"]
   },
   {
+    "kind": "plain",
     "russian": "Почему правки в шаблонах страниц не появлялись без перезапуска, хотя режим отладки был включён?",
     "english": "Why did changes in page templates not appear without a restart although the debug mode was on?",
     "answer": "Настройка обновления шаблонов могла быть рассчитана раньше, чем включали режим отладки, и оставалась выключенной. Теперь при включении отладки её рассчитывают заново.",
     "sources": ["2373", "4fc48200", "0514ba2d", "1e112ccc", "1907"]
   },
   {
+    "kind": "plain",
     "russian": "Почему время в ответах сервера оказывалось сдвинутым на несколько часов?",
     "english": "Why was the time in the responses of the server shifted by several hours?",
     "answer": "Для дат с часовым поясом Flask брал местное время, но подписывал его как GMT. Теперь время сначала переводят в UTC.",
     "sources": ["2374", "d41e2e6a", "d625d411", "2372"]
   },
   {
+    "kind": "plain",
     "russian": "Почему одна и та же ошибка на сайте могла обрабатываться по-разному?",
     "english": "Why could the same error on the site be handled in different ways?",
     "answer": "Flask запоминал найденный обработчик ошибки, и для связанных видов ошибок потом мог сработать не тот. Запоминание убрали, обработчик ищут каждый раз.",
     "sources": ["2362", "b5f4c521", "b80cf057", "2267", "1433"]
   },
   {
+    "kind": "plain",
     "russian": "Почему после указания имени сайта в настройках переставали открываться страницы на поддоменах?",
     "english": "Why did pages on subdomains stop opening after the name of the site was set in the settings?",
     "answer": "Имя сайта нужно было для создания ссылок, но заодно оно незаметно включало выбор страниц по поддомену. Теперь эту возможность включают отдельно.",
     "sources": ["2635", "8cec2010", "82f0d120", "f808c201", "998"]
   },
   {
+    "kind": "plain",
     "russian": "Зачем разрешили менять срок, на который браузер запоминает файлы сайта?",
     "english": "Why was it allowed to change how long a browser remembers the files of a site?",
     "answer": "Срок был жёстко задан, 12 часов, и удобного способа изменить его не было. Добавили метод, в котором его можно задать для каждого файла.",
     "sources": ["433", "06b22467", "f4a31db9"]
   },
   {
+    "kind": "plain",
     "russian": "Почему в документации появилось объяснение, как отключить приёмник AirPlay на Mac?",
     "english": "Why did the documentation get an explanation of how to turn off the AirPlay receiver on a Mac?",
     "answer": "Новая macOS сама занимает порт 5000, который Flask использует по умолчанию. Порт менять не стали, а описали, как отключить AirPlay или выбрать другой порт.",
     "sources": ["4343", "2e10fc24", "776bf09f", "4328"]
   },
   {
+    "kind": "plain",
     "russian": "Почему на рабочем сайте перестали проверять шаблоны на изменения при каждом открытии страницы?",
     "english": "Why are templates on a live site no longer checked for changes every time a page is opened?",
     "answer": "Каждая проверка обращается к диску и замедляет сайт, а на рабочем сайте шаблоны почти никогда не меняют. Теперь по умолчанию их проверяют только в режиме отладки.",
     "sources": ["1222", "f88765d5", "a1b27365", "1214"]
   },
   {
+    "kind": "plain",
     "russian": "Почему предел размера загружаемых данных разрешили задавать для отдельной страницы?",
     "english": "Why was it allowed to set the size limit of uploaded data for a single page?",
     "answer": "Раньше его можно было задать только для всего приложения сразу. Теперь предел можно указать для конкретного запроса, и он важнее общей настройки.",

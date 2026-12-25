@@ -173,7 +173,7 @@ Other results:
 
 ## Questions with answers
 
-`answer_questions.json` is a new set for checking whole answers, not only the search. No results have been measured with it yet.
+`answer_questions.json` is a set for checking whole answers, not only the search. So far only the search has been measured with it.
 
 - It has 30 questions about Flask. Each one has the expected answer and its sources: the pull request, its commits and the issue, if there is one.
 - 15 questions mostly name parts of Flask, such as `simplejson`, so the search should find them more easily.
@@ -182,6 +182,28 @@ Other results:
 - The answers were compared with the descriptions and the code of the pull requests. An answer holds only what a source says and only what the question asks about.
 - The set is still small. Many questions and answers were written or edited with the help of Claude, which also answers in `ask`, so the two may share mistakes.
 - All the questions are about one well-known project that Claude may remember.
+
+## Search of the ask command
+
+The 25 questions that have an answer, in Russian. A right record is the expected pull request or one of its commits. Commits are not counted next to their pull request, the same as in `ask`.
+
+- **Recall@10** is the share of the questions with a right record in the first 10. Recall@8 is closer to `ask`, which takes 8 records.
+- **MRR** also shows how high the record is: 1 if it is always first, 0.5 if it is always second.
+- **Read by the model**: the record also fits into the limit of the text that the model gets.
+
+| Questions | Search for | Recall@10 | Recall@8 | MRR | Read by the model |
+|---|---|---|---|---|---|
+| With names from the code | the question | 0.87 | 0.87 | 0.75 | 13 of 15 |
+| With names from the code | + queries of Claude | **1.00** | **1.00** | **0.96** | **15 of 15** |
+| In plain words | the question | 0.10 | 0.10 | 0.04 | 1 of 10 |
+| In plain words | + queries of Claude | **0.90** | **0.80** | **0.39** | **8 of 10** |
+| All | the question | 0.56 | 0.56 | 0.46 | 14 of 25 |
+| All | + queries of Claude | **0.96** | **0.92** | **0.73** | **23 of 25** |
+
+- For plain words the queries do almost all the work. Without them the search finds 1 question out of 10.
+- Some queries have names that are not in the question, such as `_lazy_sha1`. Claude may remember them, so expect less from a project that it does not know.
+- The two questions that the model gets no source for are about broad topics, error handling and size limits. Many other records talk about the same things and take the first places.
+- One question is 4% of the result for all and 10% for the plain words, so small differences mean nothing.
 
 ## Run
 
@@ -201,6 +223,12 @@ The benchmarks of the code and of the ways of searching need the path to a copy 
 uv run --env-file .env python benchmarks/code_quality.py path/to/flask
 uv run --env-file .env python benchmarks/word_search.py path/to/flask
 uv run --env-file .env python benchmarks/rewriting.py path/to/flask
+```
+
+`search_metrics.py` asks Claude for the queries only once and keeps them in `benchmarks/.cache`. With `local` it uses the model in Ollama:
+
+```bash
+uv run --env-file .env python benchmarks/search_metrics.py
 ```
 
 The code model needs one missing setting before Ollama can calculate embeddings with it. Download one of the `F16` files from [its page](https://huggingface.co/jinaai/jina-code-embeddings-0.5b-GGUF), then:

@@ -173,7 +173,7 @@ Other results:
 
 ## Questions with answers
 
-`answer_questions.json` is a set for checking whole answers, not only the search. So far only the search has been measured with it.
+`answer_questions.json` is a set for checking whole answers, not only the search.
 
 - It has 30 questions about Flask. Each one has the expected answer and its sources: the pull request, its commits and the issue, if there is one.
 - 15 questions mostly name parts of Flask, such as `simplejson`, so the search should find them more easily.
@@ -195,8 +195,8 @@ The 25 questions that have an answer, in Russian. A right record is the expected
 |---|---|---|---|---|---|
 | With names from the code | the question | 0.87 | 0.87 | 0.75 | 13 of 15 |
 | With names from the code | + queries of Claude | **1.00** | **1.00** | **0.96** | **15 of 15** |
-| In plain words | the question | 0.10 | 0.10 | 0.04 | 1 of 10 |
-| In plain words | + queries of Claude | **0.90** | **0.80** | **0.39** | **8 of 10** |
+| In plain words | the question | 0.10 | 0.10 | 0.03 | 1 of 10 |
+| In plain words | + queries of Claude | **0.90** | **0.80** | **0.40** | **8 of 10** |
 | All | the question | 0.56 | 0.56 | 0.46 | 14 of 25 |
 | All | + queries of Claude | **0.96** | **0.92** | **0.73** | **23 of 25** |
 
@@ -204,6 +204,23 @@ The 25 questions that have an answer, in Russian. A right record is the expected
 - Some queries have names that are not in the question, such as `_lazy_sha1`. Claude may remember them, so expect less from a project that it does not know.
 - The two questions that the model gets no source for are about broad topics, error handling and size limits. Many other records talk about the same things and take the first places.
 - One question is 4% of the result for all and 10% for the plain words, so small differences mean nothing.
+
+## Answers of the ask command
+
+Claude Sonnet answers the 30 questions, and Claude Sonnet as a judge compares every answer with the expected one. The judge does not see the sources. An answer that names the main reason but contradicts the expected answer is wrong, because a reader who sees a true part will believe the false one.
+
+| Questions | Correct | Partly | Wrong |
+|---|---|---|---|
+| With names from the code | 15 of 15 | 0 | 0 |
+| In plain words | 8 of 10 | 0 | 2 |
+| Without an answer | 5 of 5 | 0 | 0 |
+| **All** | **28 of 30** | **0** | **2** |
+
+- **The first run gave 26 of 30.** Two of the wrong grades came from questions that did not say which time they were about: the warnings in the tests were suppressed in 2019 and are expected now, and the problem with subdomains was solved twice, in 2018 and in 2024. The dates were added to both questions after the history confirmed this.
+- Both wrong answers are the ones for which the search does not give the right source to the model. For one of them it named another reason, for the other it said that there was no answer.
+- **The judge misses false details that the expected answer does not mention.** One answer graded as correct also says that Flask fixed the time of sent files, but that change only fixed a test.
+- The same model answers and judges, so it may be too kind to its own answers. Nobody has compared its grades with the grades of a person yet.
+- Claude may remember Flask, so expect less from a project that it does not know.
 
 ## Run
 
@@ -229,6 +246,12 @@ uv run --env-file .env python benchmarks/rewriting.py path/to/flask
 
 ```bash
 uv run --env-file .env python benchmarks/search_metrics.py
+```
+
+`answer_quality.py` needs up to 90 requests to Claude in the first run. It keeps the replies in the same folder, so later runs only ask about what has changed:
+
+```bash
+uv run --env-file .env python benchmarks/answer_quality.py
 ```
 
 The code model needs one missing setting before Ollama can calculate embeddings with it. Download one of the `F16` files from [its page](https://huggingface.co/jinaai/jina-code-embeddings-0.5b-GGUF), then:

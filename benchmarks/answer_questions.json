@@ -92,8 +92,8 @@
   },
   {
     "kind": "names",
-    "russian": "Почему в тестах с намеренно неправильным именем сервера стали подавлять предупреждения?",
-    "english": "Why did the tests with a deliberately wrong server name start to suppress warnings?",
+    "russian": "Почему в 2019 году в тестах с намеренно неправильным именем сервера стали подавлять предупреждения?",
+    "english": "Why did the tests with a deliberately wrong server name start to suppress warnings in 2019?",
     "answer": "После обновления Werkzeug такие тесты падали: фикстура считала любое предупреждение ошибкой, хотя сам запрос по-прежнему получал ожидаемый 404. Ошибки во Flask не было, изменилось поведение Werkzeug. Поэтому в этих тестах предупреждение подавили.",
     "sources": ["3261", "dbd4520c", "46a67b67"]
   },
@@ -176,8 +176,8 @@
   },
   {
     "kind": "plain",
-    "russian": "Почему после указания имени сайта в настройках переставали открываться страницы на поддоменах?",
-    "english": "Why did pages on subdomains stop opening after the name of the site was set in the settings?",
+    "russian": "Почему до 2018 года после указания имени сайта в настройках переставали открываться страницы на поддоменах?",
+    "english": "Why did pages on subdomains stop opening before 2018 after the name of the site was set in the settings?",
     "answer": "Имя сайта нужно было для создания ссылок, но заодно оно незаметно включало выбор страниц по поддомену. Теперь эту возможность включают отдельно.",
     "sources": ["2635", "8cec2010", "82f0d120", "f808c201", "998"]
   },

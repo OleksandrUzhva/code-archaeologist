@@ -224,6 +224,23 @@ Claude Sonnet answers the 30 questions, and Claude Sonnet as a judge compares ev
 - The same model answers and judges, so it may be too kind to its own answers.
 - Claude may remember Flask, so expect less from a project that it does not know.
 
+## A less known project
+
+The same evaluation on pytest-rerunfailures. Its 10 questions with an answer are in plain words and about changes made in 2026, which Claude has most likely not seen before.
+
+| | Flask | pytest-rerunfailures |
+|---|---|---|
+| Recall@10 | 0.96 | 1.00 |
+| MRR | 0.73 | 0.81 |
+| Correct answers | 27 of 30 | 12 of 13 |
+| Admitted that there is no answer | 5 of 5 | 3 of 3 |
+| Statements supported by their source | 62 of 67 | 23 of 24 |
+
+- **The system does not work only because Claude remembers Flask.** This was the main doubt about the earlier results.
+- It does not mean that small projects are easier for the model. The history is 11 times smaller, so there are fewer wrong records to find, and its pull requests explain the reasons well.
+- The only wrong answer is "no answer" to a vague question about "one of the tests". The right source was found, but the model did not connect it with the question.
+- The questions and the expected answers were written with Claude and not checked by a person, and 13 questions are few.
+
 ## Can the judge be trusted
 
 A person graded 20 answers without seeing the grades of the judge: 8 answers of Claude and 12 of `qwen3:4b`, which makes more mistakes. The answers were shown to the person slightly shortened. All the grades are in `judge_agreement.json`.

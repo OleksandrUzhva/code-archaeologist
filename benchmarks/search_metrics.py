@@ -64,6 +64,13 @@ def measure(question: dict, queries: list[str]) -> tuple[int | None, bool]:
     return place, place is not None and records[place - 1].url in urls
 
 
+def measure_all(model: str) -> list[tuple[int | None, bool]]:
+    """Measure all the questions that have an answer, with the queries of the model."""
+    questions = [question for question in load("answer_questions.json") if question["sources"]]
+    rewritten = rewrite_all([question["russian"] for question in questions], model)
+    return [measure(q, queries) for q, queries in zip(questions, rewritten, strict=True)]
+
+
 def show(name: str, results: list[tuple[int | None, bool]]) -> None:
     places = [place for place, _ in results]
     read = sum(was_read for _, was_read in results)

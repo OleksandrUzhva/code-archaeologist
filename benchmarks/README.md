@@ -256,6 +256,10 @@ The judge above sees only the expected answer. Here Claude Sonnet reads the sour
 
 ## Run
 
+**`make eval` measures the whole `ask` command**: the search, the grades of the judge and the support of the sources. It adds a row to [results.md](results.md) with the date and the commit. A plus after the commit means that the code had changes that were not committed, so this commit alone does not give the same result. Saved replies of Claude are used again, and only what has changed needs new requests.
+
+The other scripts measure one part each and show the details.
+
 The database must be filled with `archaeologist sync` and `archaeologist index`, and Ollama must be running. The benchmarks only read the database: `hnsw.py` works in a temporary one, `qdrant.py` in a temporary container, `search_quality.py` keeps the embeddings of the second model in a file.
 
 ```bash

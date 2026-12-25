@@ -57,6 +57,13 @@ def grade(question: dict, queries: list[str], model: str) -> dict:
     }
 
 
+def grade_all(model: str) -> list[dict]:
+    questions = load("answer_questions.json")
+    rewritten = rewrite_all([question["russian"] for question in questions], model)
+    with ThreadPoolExecutor(WORKERS) as pool:
+        return list(pool.map(grade, questions, rewritten, [model] * len(questions)))
+
+
 def show(name: str, results: list[dict]) -> None:
     counts = Counter(result["grade"] for result in results)
     print(f"{name:8}", "  ".join(f"{one} {counts[one]:2}" for one in GRADES), f" of {len(results)}")
@@ -65,11 +72,7 @@ def show(name: str, results: list[dict]) -> None:
 if __name__ == "__main__":
     model = "local" if "local" in sys.argv else "claude"
     answer.chat, judge.chat = remember(answer.chat), remember(judge.chat)
-    questions = load("answer_questions.json")
-    rewritten = rewrite_all([question["russian"] for question in questions], model)
-    with ThreadPoolExecutor(WORKERS) as pool:
-        results = list(pool.map(grade, questions, rewritten, [model] * len(questions)))
-
+    results = grade_all(model)
     file = FOLDER / f"graded_{model}.json"
     file.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     for number, result in enumerate(results, start=1):

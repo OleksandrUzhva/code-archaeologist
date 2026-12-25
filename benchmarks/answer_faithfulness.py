@@ -46,14 +46,23 @@ def check_answer(question: str, queries: list[str], model: str) -> list[dict]:
     ]
 
 
-if __name__ == "__main__":
-    model = "local" if "local" in sys.argv else "claude"
-    answer.chat, faithfulness.chat = remember(answer.chat), remember(faithfulness.chat)
+def check_controls() -> list[dict]:
+    with ThreadPoolExecutor(WORKERS) as pool:
+        return sum(pool.map(check_control, load("check_controls.json")), [])
+
+
+def check_all(model: str) -> list[list[dict]]:
+    """Return the checks of every answer, an empty list for an answer without statements."""
     questions = [question["russian"] for question in load("answer_questions.json")]
     rewritten = rewrite_all(questions, model)
     with ThreadPoolExecutor(WORKERS) as pool:
-        controls = sum(pool.map(check_control, load("check_controls.json")), [])
-        found = list(pool.map(check_answer, questions, rewritten, [model] * len(questions)))
+        return list(pool.map(check_answer, questions, rewritten, [model] * len(questions)))
+
+
+if __name__ == "__main__":
+    model = "local" if "local" in sys.argv else "claude"
+    answer.chat, faithfulness.chat = remember(answer.chat), remember(faithfulness.chat)
+    controls, found = check_controls(), check_all(model)
 
     right = sum(one["supported"] == one["expected"] for one in controls)
     print(f"Control statements judged correctly: {right} of {len(controls)}")

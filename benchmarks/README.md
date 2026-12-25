@@ -253,7 +253,7 @@ A person graded 20 answers without seeing the grades of the judge: 8 answers of 
 - **The agreement is low.** A judge that always says correct would get 12 of 20 as well, but would notice 0 of 8.
 - The first rule did not say what to do when only a part of the reason is named, and the two understood it differently. Now such an answer is partly correct.
 - Both make mistakes. The person accepted an answer that contradicts the expected one and changed this grade after a review. The judge missed a wrong year, and it does not always follow the strict rule.
-- The rule was changed because of these 20 answers, so the second column is too kind. New answers are needed for a fair check.
+- The rule was changed because of these 20 answers, so the second column is too kind. That is why the person then graded 10 new answers of `qwen3:4b` about pytest-rerunfailures, see `judge_agreement_rerunfailures.json`: 7 of 10 grades are the same, and the judge noticed 3 of the 3 answers that the person did not accept. In all three differences the judge was stricter.
 - So the judge is good for finding answers to look at, and a difference of one or two answers between two versions means nothing.
 
 ## Support of the sources
@@ -315,7 +315,7 @@ uv run --env-file .env python benchmarks/answer_quality.py
 uv run --env-file .env python benchmarks/answer_faithfulness.py
 ```
 
-`judge_agreement.py prepare` collects answers for a person, `judge_agreement.py compare` asks the judge about them.
+`judge_agreement.py prepare` collects answers for a person, `judge_agreement.py compare` asks the judge about them. Add `rerunfailures` for the second project.
 
 The code model needs one missing setting before Ollama can calculate embeddings with it. Download one of the `F16` files from [its page](https://huggingface.co/jinaai/jina-code-embeddings-0.5b-GGUF), then:
 

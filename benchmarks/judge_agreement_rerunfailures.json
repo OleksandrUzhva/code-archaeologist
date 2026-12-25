@@ -1,0 +1,82 @@
+[
+  {
+    "question": "Зачем в проект добавили автоматический поиск нестабильных тестов?",
+    "model": "local",
+    "answer": "В проект добавили автоматический поиск нестабильных тестов для улучшения обнаружения тестов, которые проходят после повторного запуска (flaky tests).",
+    "person": "wrong",
+    "judge": "wrong",
+    "reason_of_judge": "The expected answer says the feature was never added (PR 146 proposing it was closed unmerged), but the answer affirms it was added and invents a reason."
+  },
+  {
+    "question": "Почему тест не перезапускался, если нужная ошибка была завёрнута в другую?",
+    "model": "local",
+    "answer": "Тест не перезапускался, потому что только самая внешняя ошибка проверялась, а не вложенные ошибки Тест не перезапускался, потому что в предыдущей версии только самая внешняя ошибка проверялась, а вложенные ошибки не учитывались Тест не перезапускался, потому что в предыдущей версии только самая внешняя ошибка проверялась, а вложенные ошибки не учитывались",
+    "person": "correct",
+    "judge": "correct",
+    "reason_of_judge": "The answer says that only the outermost error was checked and the nested ones were ignored, which matches the cause; the fix (checking the whole chain) follows directly from this, and the question asks only why the test was not rerun."
+  },
+  {
+    "question": "Почему после ошибки при уборке за тестом не выполнялась уборка для всего модуля и сессии?",
+    "model": "local",
+    "answer": "После ошибки при уборке за тестом не выполнялась уборка для всего модуля и сессии, если включены повторные запуски. После ошибки при уборке за тестом не выполнялась уборка для всего модуля и сессии, если ошибка не подлежит повторному запуску. После ошибки при уборке за тестом не выполнялась уборка для всего модуля и сессии, если ошибка не подлежит повторному запуску.",
+    "person": "correct",
+    "judge": "wrong",
+    "reason_of_judge": "The answer only repeats the question and adds conditions about reruns, without saying that the code cleared the whole pending teardown list instead of only the failed test's entry, or that only that entry is now removed."
+  },
+  {
+    "question": "Зачем добавили показ ошибок всех неудачных попыток, а не только последней?",
+    "model": "local",
+    "answer": "Показ ошибок всех неудачных попыток добавили, потому что ранее только последняя попытка генерировала traceback, а ошибки предыдущих попыток (включая те, которые в конечном итоге проходили) были безвозвратно удалялись. Показ ошибок всех неудачных попыток добавили, потому что в текущей версии плагина pytest-rerunfailures отображал только сообщение об ошибке последнего запуска теста, что затрудняло идентификацию проблем на первых попытках. Показ ошибок всех неудачных попыток добавили, потому что ранее плагин `pytest-rerunfailures` отображал только traceback последней попытки, и ошибки предыдущих попыток (включая те, которые в конечном итоге проходили) были безвозвратно удалялись.",
+    "person": "correct",
+    "judge": "correct",
+    "reason_of_judge": "The answer says that only the last attempt's traceback was shown, that errors of earlier attempts (including for tests that eventually passed) were lost, and that this made it hard to identify problems in the earlier attempts, which matches the expected reason about diagnosing flakiness."
+  },
+  {
+    "question": "Почему упавшие тесты стали перезапускаться по умолчанию, без настройки?",
+    "model": "local",
+    "answer": "По умолчанию, если не передано значение для `pytest.mark.flaky()`, используется `reruns=1` Отрицательные значения `reruns` не пропускают первое выполнение теста Отрицательные значения `reruns` могут пропустить тесты с кодом выхода 0",
+    "person": "partly",
+    "judge": "wrong",
+    "reason_of_judge": "The expected answer says there is no such change (failed tests are not rerun without configuration), but the program's answer accepts the premise and claims a default of reruns=1."
+  },
+  {
+    "question": "Почему описание изменений теперь пишут в отдельных файлах, а не в общем списке?",
+    "model": "local",
+    "answer": "Описание изменений раньше было сохранено вручную в одном файле CHANGES.rst, поэтому каждый pull request касался тех же нескольких строк этого файла, и параллельные pull requests конфликтовали в нем. Теперь описание изменений сохраняется в отдельных файлах в папке changes/, а CHANGES.rst генерируется из них на этапе релиза с помощью zest.releaser через плагин zest.releaser.towncrier. Новый рабочий процесс отклоняет прямые редактирования CHANGES.rst и требует создания news fragment, если в pull request не указано метка no-changelog.",
+    "person": "correct",
+    "judge": "correct",
+    "reason_of_judge": "The answer names the problem (everyone edited the same CHANGES.rst, so parallel pull requests conflicted) and the solution (separate files assembled into the common list at release), with extra details that do not contradict the expected answer."
+  },
+  {
+    "question": "Почему тест, который ни разу не запускался, мог считаться успешным?",
+    "model": "local",
+    "answer": "Тест, который ни разу не запускался, мог считаться успешным из-за отрицательного значения параметра reruns Отрицательное значение параметра reruns приводило к тому, что тест не запускался вообще, но сессия завершалась с кодом 0",
+    "person": "correct",
+    "judge": "partly",
+    "reason_of_judge": "The answer names the cause (a negative reruns value meant the test never ran, yet the session exited with code 0), matching the question, but omits that the limit was checked before the first run and that now the rerun count limits only retries while the first run always happens."
+  },
+  {
+    "question": "Почему проверки параллельного запуска раньше не выполнялись на сервере?",
+    "model": "local",
+    "answer": "Проверки параллельного запуска раньше не выполнялись на сервере, потому что pytest-xdist не был установлен на CI Проверки параллельного запуска раньше не выполнялись на сервере, потому что pytest-xdist не был установлен на CI",
+    "person": "correct",
+    "judge": "correct",
+    "reason_of_judge": "The answer names the asked-for reason, that pytest-xdist was not installed on CI so the parallel-run checks did not execute; the omitted separate run is the later fix, not part of why they didn't run."
+  },
+  {
+    "question": "Почему при параллельном запуске появлялось предупреждение о незакрытом соединении?",
+    "model": "local",
+    "answer": "При параллельном запуске (xdist) соединение с StatusDB не закрывалось после завершения работы работника При включении ResourceWarnings каждый работник отображал предупреждение о незакрытом соединении при завершении работы",
+    "person": "correct",
+    "judge": "correct",
+    "reason_of_judge": "The answer states that the workers' connection to StatusDB was not closed when a worker finished, causing the ResourceWarning; this covers the cause, and the implied fix of closing it matches, with StatusDB being the shared test state database."
+  },
+  {
+    "question": "Почему проект запретил новые версии pytest, начиная с 8.2?",
+    "model": "local",
+    "answer": "Проект запретил новые версии pytest, начиная с 8.2, из-за несовместимости с finalizers в pytest 8.2 Проект запретил новые версии pytest, начиная с 8.2, потому что в них есть несовместимость с finalizers Проект запретил новые версии pytest, начиная с 8.2, из-за того, что в них есть несовместимость с finalizers",
+    "person": "wrong",
+    "judge": "wrong",
+    "reason_of_judge": "The expected answer says no such restriction was ever introduced (it was only proposed in PR 294, which was closed unmerged), but the answer asserts the ban happened and gives a reason for it."
+  }
+]

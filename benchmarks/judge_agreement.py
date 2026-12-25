@@ -1,9 +1,9 @@
 """Compare the grades of the judge with the grades of a person.
 
-Usage: uv run --env-file .env python benchmarks/judge_agreement.py prepare|compare
+Usage: uv run --env-file .env python benchmarks/judge_agreement.py prepare|compare [project]
 
 prepare collects answers for a person to grade, without the grades of the judge. The person writes
-20 grades into person_grades.json, then compare asks the judge and saves everything together.
+grades into person_grades.json, then compare asks the judge and saves everything together.
 
 Answers of Claude and of the local model are mixed, because one good model gives too few bad
 answers. Both models get the same sources. Claude must have answered in answer_quality.py before.
@@ -17,36 +17,46 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from answer_quality import FOLDER, GRADES, WORKERS, remember
-from common import REPO
+from common import PROJECTS
 from search_metrics import rewrite_all
 from word_search import load
 
 from archaeologist import answer, judge
 from archaeologist.context import collect
 
-FROM_CLAUDE = 8
-FROM_LOCAL = 12
+# How many answers every model gives.
+COUNTS = {
+    "flask": {"local": 12, "claude": 8},
+    # The judge has already accepted almost all the answers of Claude here, so it only adds
+    # what the local model has not answered.
+    "rerunfailures": {"local": 10, "claude": 0},
+}
 # The results for these questions have been discussed, so a person cannot grade them blindly.
-KNOWN = {14, 24, 25, 26, 30}
-FILE = FOLDER / "to_grade.json"
-PERSON_FILE = FOLDER / "person_grades.json"
-RESULT_FILE = Path(__file__).parent / "judge_agreement.json"
+KNOWN = {"flask": {14, 24, 25, 26, 30}, "rerunfailures": set()}
+
+NAME = sys.argv[2] if len(sys.argv) > 2 else "flask"
+PROJECT = PROJECTS[NAME]
+# The first comparison was about Flask, its files have no name of the project.
+SUFFIX = "" if NAME == "flask" else f"_{NAME}"
+FILE = FOLDER / f"to_grade{SUFFIX}.json"
+PERSON_FILE = FOLDER / f"person_grades{SUFFIX}.json"
+RESULT_FILE = Path(__file__).parent / f"judge_agreement{SUFFIX}.json"
 
 
 def prepare() -> list[dict]:
     """Choose random questions, every one is used only once."""
-    questions = load("answer_questions.json")
-    rewritten = rewrite_all([question["russian"] for question in questions], "claude", REPO)
-    numbers = [number for number in range(1, len(questions) + 1) if number not in KNOWN]
+    questions = load(PROJECT.questions)
+    rewritten = rewrite_all([question["russian"] for question in questions], "claude", PROJECT.repo)
+    numbers = [number for number in range(1, len(questions) + 1) if number not in KNOWN[NAME]]
     chance = random.Random(5)
     chance.shuffle(numbers)
     chosen = []
-    for model, count in [("local", FROM_LOCAL), ("claude", FROM_CLAUDE)]:
+    for model, count in COUNTS[NAME].items():
         found = 0
         while found < count and numbers:
             number = numbers.pop()
             question = questions[number - 1]
-            sources = collect(question["russian"], rewritten[number - 1], REPO)
+            sources = collect(question["russian"], rewritten[number - 1], PROJECT.repo)
             try:
                 statements = answer.answer_from(question["russian"], sources, model)
             except ValueError as error:
@@ -64,7 +74,7 @@ def prepare() -> list[dict]:
 
 def compare() -> list[dict]:
     """Let the judge grade the same answers and put both grades side by side."""
-    questions = load("answer_questions.json")
+    questions = load(PROJECT.questions)
     answers = json.loads(FILE.read_text(encoding="utf-8"))
     grades = json.loads(PERSON_FILE.read_text(encoding="utf-8"))
 

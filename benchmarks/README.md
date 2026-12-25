@@ -171,6 +171,15 @@ Other results:
 - Wrong queries do harm. With `qwen3:4b` the first 50 candidates have the right record of the history for 6 questions instead of 8, because the lists of wrong queries push it out.
 - With the queries the reranker made the order worse in all four comparisons. It compares English records with the question in Russian, while the queries are already in the words of the project. So `ask` works without it.
 
+## Questions with answers
+
+`answer_questions.json` is a new set for checking whole answers, not only the search. No results have been measured with it yet.
+
+- It has 15 questions about decisions in Flask. Each one has the expected answer and its sources: the pull request, its commits and the issue, if there is one.
+- The answers were compared with the descriptions and the code of the pull requests. An answer holds only what a source says and only what the question asks about.
+- The questions name parts of Flask, unlike the ten questions above, so the search should find them more easily.
+- A set of 15 is still small, and it has no questions without an answer.
+
 ## Run
 
 The database must be filled with `archaeologist sync` and `archaeologist index`, and Ollama must be running. The benchmarks only read the database: `hnsw.py` works in a temporary one, `qdrant.py` in a temporary container, `search_quality.py` keeps the embeddings of the second model in a file.

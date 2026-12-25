@@ -1,0 +1,92 @@
+[
+  {
+    "russian": "Какое решение приняли, чтобы решить проблему с тем, как различать логи в разных приложениях?",
+    "english": "What was decided to solve the problem of telling apart the logs of different applications?",
+    "answer": "В 2019 году изменили имя логгера с flask.app на app.name, что привело к тому, что логи в разных приложениях теперь можно различать.",
+    "sources": ["3282", "df470aec", "6665c91e", "2866"]
+  },
+  {
+    "russian": "Почему в тесте отправки файла время последнего изменения файла стали брать в UTC, а не в местном часовом поясе?",
+    "english": "Why did the test for sending a file start to take the last modified time of the file in UTC instead of the local time zone?",
+    "answer": "Тест брал местное время файла, а сравнивал его с временем в UTC. Поэтому он падал на машинах с часовым поясом, отличным от UTC. Исправили только тест.",
+    "sources": ["2242", "bf6910a6", "7005c2d5"]
+  },
+  {
+    "russian": "Почему flask.json_available вернули с предупреждением об устаревании, если flask.json всегда доступен?",
+    "english": "Why was flask.json_available brought back with a deprecation warning if flask.json is always available?",
+    "answer": "Флаг временно вернули, чтобы не ломать популярные расширения, которые его ещё используют. При проверке флага появляется предупреждение об устаревании, удалить его планировали в Flask 2.0.0.",
+    "sources": ["3292", "1617202d", "1a6696da", "3288"]
+  },
+  {
+    "russian": "Почему удалили тест заголовка Host с не-ASCII символами?",
+    "english": "Why was the test of the Host header with non-ASCII characters removed?",
+    "answer": "Тест был некорректным: заголовок Host не может содержать символы не-ASCII, поэтому тест проверял недопустимый случай. Его добавили, видимо, из-за путаницы с обработкой строк в Python 2 и 3.",
+    "sources": ["5962", "91c6b3fe", "7ef2946f", "5961"]
+  },
+  {
+    "russian": "Почему файл, указанный через -e, теперь важнее стандартных файлов окружения?",
+    "english": "Why does the file given with -e now take precedence over the default environment files?",
+    "answer": "Человек сам указывает файл через -e и ждёт, что настройки возьмутся из него. Раньше их перекрывали значения из .env и .flaskenv, которые Flask находит сам. Теперь файл из -e важнее этих двух.",
+    "sources": ["5630", "2c316030", "7522c4bc", "5628"]
+  },
+  {
+    "russian": "Почему для Flask 1.1.x решили ограничить максимальные версии зависимостей, хотя обычно советуют приложениям фиксировать их самостоятельно?",
+    "english": "Why was it decided to set maximum versions of the dependencies for Flask 1.1.x, although applications are usually advised to pin them themselves?",
+    "answer": "Из-за отсутствия верхней границы человек мог получить Werkzeug 2.0, несовместимый с Flask 1.1, и столкнуться с ошибками приложения. Flask 2.0 становится новой базовой версией, а ветка 1.1.x больше не поддерживается. Для будущих релизов такой подход не планируют: приложениям советуют фиксировать зависимости самостоятельно.",
+    "sources": ["4047", "6d8b4ce9", "ae647b57", "4043"]
+  },
+  {
+    "russian": "Почему Flask стал обращаться к hashlib.sha1 только при использовании, а не при импорте?",
+    "english": "Why did Flask start to access hashlib.sha1 only when it is used and not at import time?",
+    "answer": "В некоторых FIPS-сборках hashlib.sha1 нет, и раньше Flask мог упасть уже при импорте. Теперь ошибка возникнет только при использовании SHA-1, так что разработчик успеет заменить алгоритм после импорта.",
+    "sources": ["5460", "db461112", "b7393909", "5448"]
+  },
+  {
+    "russian": "Почему в примере Quickstart имя стали передавать через query-параметр, а не в URL-пути?",
+    "english": "Why does the Quickstart example now pass the name in a query parameter and not in the URL path?",
+    "answer": "В примере Quickstart имя передавалось в URL-пути, поэтому слэш в </script> приводил к 404. Теперь имя передают как query-параметр: можно увидеть, что HTML-экранирование показывает тег как текст, а без него скрипт выполняется.",
+    "sources": ["5742", "0f839582", "c56c5ec7"]
+  },
+  {
+    "russian": "Почему добавили app.test_cli_runner, если в Click уже есть CliRunner?",
+    "english": "Why was app.test_cli_runner added if Click already has CliRunner?",
+    "answer": "Обычному CliRunner нужно вручную передать ScriptInfo с приложением, иначе команды app.cli падают. app.test_cli_runner сам передаёт ScriptInfo с тестируемым приложением. Благодаря этому CLI-команды Flask можно вызывать в тестах по имени без ручной настройки runner.",
+    "sources": ["2636", "cf5525f9", "4a7db664"]
+  },
+  {
+    "russian": "Почему workflow публикации скачивает артефакты по artifact-id, а не по имени?",
+    "english": "Why does the publish workflow download artifacts by artifact-id and not by name?",
+    "answer": "Артефакт с тем же именем может перезаписать другой запуск. Скачивание по точному artifact-id снижает риск подмены артефакта между загрузкой и скачиванием и делает сборки более предсказуемыми.",
+    "sources": ["5795", "4dd52ca9", "1292419d"]
+  },
+  {
+    "russian": "Почему для публикации в PyPI настроили доверие через GitHub OIDC вместо API-токена в секретах?",
+    "english": "Why was trust through GitHub OIDC set up for publishing to PyPI instead of an API token in the secrets?",
+    "answer": "Раньше нужно было создать API-токен и хранить его в секретах. Теперь GitHub Actions подтверждает свою личность через OIDC, а PyPI доверяет этому workflow напрямую и временно. Публикация проходит без сохранённого токена.",
+    "sources": ["5059", "f7d9956c", "49498a32"]
+  },
+  {
+    "russian": "Почему CLI теперь показывает сообщение об ошибке загрузки приложения при поиске команды?",
+    "english": "Why does the CLI now show the error message about loading the app when it looks up a command?",
+    "answer": "Увидев только «command not found», человек стал бы искать проблему в имени команды, хотя на самом деле CLI не смог загрузить приложение. Теперь CLI показывает и саму ошибку загрузки.",
+    "sources": ["3711", "25357078", "66384324", "2741"]
+  },
+  {
+    "russian": "Почему добавили настройку init_every_request?",
+    "english": "Why was the init_every_request setting added?",
+    "answer": "Раньше объект view-класса создавался заново при каждом запросе. Это неэффективно, особенно если в __init__ есть медленная подготовка. С init_every_request=False переиспользуется один объект, и __init__ не выполняется повторно.",
+    "sources": ["4624", "6e232395", "db3187fd", "2520"]
+  },
+  {
+    "russian": "Почему в тестах с намеренно неправильным именем сервера стали подавлять предупреждения?",
+    "english": "Why did the tests with a deliberately wrong server name start to suppress warnings?",
+    "answer": "После обновления Werkzeug такие тесты падали: фикстура считала любое предупреждение ошибкой, хотя сам запрос по-прежнему получал ожидаемый 404. Ошибки во Flask не было, изменилось поведение Werkzeug. Поэтому в этих тестах предупреждение подавили.",
+    "sources": ["3261", "dbd4520c", "46a67b67"]
+  },
+  {
+    "russian": "Почему Flask отказался от simplejson в пользу встроенного JSON-модуля Python?",
+    "english": "Why did Flask drop simplejson in favour of the JSON module built into Python?",
+    "answer": "В современном Python simplejson вряд ли заметно лучше встроенного модуля json. Кому он нужен, может подключить его сам.",
+    "sources": ["3562", "c43edfc7", "e69b49bd", "3555"]
+  }
+]

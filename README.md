@@ -170,9 +170,9 @@ uv run --env-file .env archaeologist investigate --repo path/to/flask "Why does 
 
 `ask` searches once. The agent goes step by step: the model chooses a tool, the program runs it and sends the result back, until the model can answer. For this question it opens `git blame`, the commit, its pull request and the issue with the reason.
 
-The tools only read: `get_blame`, `get_file_history`, `read_file`, `get_commit`, `get_pr`, `get_issue` and `search_index`. The model may reply at most 8 times.
+The tools only read: `get_blame`, `get_file_history`, `read_file`, `get_commit`, `get_pr`, `get_issue` and `search_index`. After 8 steps or 40,000 input tokens the model has to answer from what it has found, and the command warns that the answer can be incomplete.
 
-With the default `--model claude` every reply is a separate request within the limits of your subscription, and the texts and code that the tools return are sent to Anthropic. With `--model local` nothing leaves your computer, but `qwen3:4b` can stop before it finds the reason.
+With the default `--model claude` every step is a separate request within the limits of your subscription, and the texts and code that the tools return are sent to Anthropic. With `--model local` nothing leaves your computer, but `qwen3:4b` can stop before it finds the reason.
 
 The program does not check the quotes and the sources of these answers yet, so open the named records before you rely on them.
 

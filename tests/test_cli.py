@@ -5,7 +5,7 @@ import psycopg
 import pytest
 
 from archaeologist import cli
-from archaeologist.agent import AgentError
+from archaeologist.agent import AgentError, Investigation
 from archaeologist.answer import Reply, Statement
 from archaeologist.claude import ClaudeError
 from archaeologist.context import Source
@@ -288,14 +288,23 @@ def test_missing_choice_of_a_repository_is_explained(monkeypatch, args):
         run(monkeypatch, *args, "why?")
 
 
-def test_investigate_prints_the_answer(monkeypatch, capsys):
+@pytest.mark.parametrize(
+    ("complete", "warning"),
+    [
+        (True, ""),
+        (False, "\nWARNING: a limit stopped the investigation, the answer can be incomplete\n"),
+    ],
+)
+def test_investigate_prints_the_answer(monkeypatch, capsys, complete, warning):
     calls = []
-    monkeypatch.setattr(cli, "investigate", lambda *args: calls.append(args) or "It is faster.")
+    found = Investigation("It is faster.", complete, 12000, 900)
+    monkeypatch.setattr(cli, "investigate", lambda *args: calls.append(args) or found)
 
     run(monkeypatch, "investigate", "why?", "--repo", "/code", "--model", "local")
 
     assert calls == [("why?", "/code", "local")]
-    assert capsys.readouterr().out == "It is faster.\n"
+    out = capsys.readouterr().out
+    assert out == f"It is faster.\n{warning}\nTokens: 12000 in, 900 out\n"
 
 
 @pytest.mark.parametrize(

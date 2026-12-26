@@ -219,7 +219,7 @@ def run_ask(args: argparse.Namespace) -> None:
 
 def run_investigate(args: argparse.Namespace) -> None:
     try:
-        print(investigate(args.question, args.repo, args.model))
+        found = investigate(args.question, args.repo, args.model)
     except ClaudeError as error:
         sys.exit(
             f"Claude is unavailable: {error}. "
@@ -229,6 +229,10 @@ def run_investigate(args: argparse.Namespace) -> None:
         sys.exit(f"The model is unavailable: {error}")
     except (AgentError, ValueError) as error:
         sys.exit(f"The investigation failed: {error}")
+    print(found.answer)
+    if not found.complete:
+        print("\nWARNING: a limit stopped the investigation, the answer can be incomplete")
+    print(f"\nTokens: {found.input_tokens} in, {found.output_tokens} out")
 
 
 def print_links(sources: list[Source]) -> None:

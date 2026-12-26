@@ -1,12 +1,13 @@
 """Investigate a question step by step: the model asks for tools, this code runs them."""
 
 import json
+from dataclasses import dataclass
 
 from archaeologist import claude
 from archaeologist.ask import MAX_TOKENS, MODEL, send
 from archaeologist.git_history import repository_name
 from archaeologist.llm import DEFAULT_MODEL
-from archaeologist.tools import DESCRIPTIONS, FUNCTIONS, Repository
+from archaeologist.tools import DESCRIPTIONS, FUNCTIONS, Repository, cut
 
 SYSTEM = (
     "You investigate the history of a code repository. "
@@ -17,24 +18,22 @@ SYSTEM = (
     "and the issue that you used. If the history does not explain the reason, say so."
 )
 
-# How many times the model may reply. Without a limit it could ask for tools forever.
+# Every step sends the whole conversation again, so the price grows faster than the number of
+# steps. A usual question takes 4 or 5 steps and about 12 000 tokens.
 MAX_STEPS = 8
+MAX_INPUT_TOKENS = 40_000
+MAX_RESULT_CHARS = 4000
+
+LAST_REQUEST = (
+    "The limit is reached, you cannot use the tools any more. Answer the question from what you "
+    "have already found. If the reason is not there, say so and do not guess."
+)
 
 # The conversation grows with every step and does not fit into the usual 4096 tokens.
 CONTEXT_TOKENS = 8192
 
-# Claude is called through a command that has no field for tools, so it fills in this form.
+# Claude is called through a command that has no field for tools, so it fills in a form.
 NO_TOOL = "none"
-STEP_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "tool": {"type": "string", "enum": [*FUNCTIONS, NO_TOOL]},
-        "arguments": {"type": "object"},
-        "answer": {"type": "string"},
-    },
-    "required": ["tool", "arguments", "answer"],
-    "additionalProperties": False,
-}
 STEP_RULES = f"""
 
 You get the conversation so far as JSON. Choose only the next step.
@@ -49,66 +48,116 @@ class AgentError(Exception):
     """The agent stopped without an answer."""
 
 
-def investigate(question: str, path: str, model: str = DEFAULT_MODEL) -> str:
-    """Repeat "the model asks, the tool runs" until the model answers the question.
+@dataclass
+class Turn:
+    """One message of the model and what it cost."""
+
+    message: dict
+    input_tokens: int
+    output_tokens: int
+
+
+@dataclass
+class Investigation:
+    answer: str
+    # False means that a limit stopped the search, so something important can be missing.
+    complete: bool
+    input_tokens: int
+    output_tokens: int
+
+
+def investigate(question: str, path: str, model: str = DEFAULT_MODEL) -> Investigation:
+    """Repeat "the model asks, the tool runs" until the model answers or a limit is reached.
 
     The path is the folder with the local copy of the repository.
     """
     repo = Repository(path, repository_name(path))
+    ask_model = MODELS[model]
     messages = [
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": question},
     ]
-    for _ in range(MAX_STEPS):
+    turns = []
+    complete = False
+    while len(turns) < MAX_STEPS and sum(turn.input_tokens for turn in turns) < MAX_INPUT_TOKENS:
         # The model remembers nothing, so every request has the whole conversation.
-        reply = MODELS[model](messages)
+        turns.append(ask_model(messages, DESCRIPTIONS))
+        reply = turns[-1].message
         messages.append(reply)
-        calls = reply.get("tool_calls")
-        if not calls:
-            if not reply["content"].strip():
-                raise AgentError("The model returned an empty answer")
-            return reply["content"]
-        for call in calls:
+        if not reply.get("tool_calls"):
+            complete = True
+            break
+        for call in reply["tool_calls"]:
             name = call["function"]["name"]
             result = run_tool(repo, name, call["function"]["arguments"])
             messages.append({"role": "tool", "tool_name": name, "content": result})
-    raise AgentError(f"The model did not answer in {MAX_STEPS} steps")
+    if not complete:
+        # What is already found is paid for, so let the model use it.
+        messages.append({"role": "user", "content": LAST_REQUEST})
+        turns.append(ask_model(messages, []))
+
+    answer = turns[-1].message["content"].strip()
+    if not answer:
+        raise AgentError("The model returned an empty answer")
+    return Investigation(
+        answer,
+        complete,
+        sum(turn.input_tokens for turn in turns),
+        sum(turn.output_tokens for turn in turns),
+    )
 
 
-def ask_local(messages: list[dict]) -> dict:
+def ask_local(messages: list[dict], tools: list[dict]) -> Turn:
     """Send the conversation with the tools and return the next message of the model."""
     body = {
         "model": MODEL,
         "stream": False,
         "messages": messages,
-        "tools": DESCRIPTIONS,
+        "tools": tools,
         "options": {"temperature": 0, "num_predict": MAX_TOKENS, "num_ctx": CONTEXT_TOKENS},
     }
     data = send(body, timeout=300)
     # A cut-off answer comes with status 200, only this field tells it apart.
     if data["done_reason"] == "length":
         raise AgentError(f"The answer was cut off at {MAX_TOKENS} tokens")
-    return data["message"]
+    return Turn(data["message"], data["prompt_eval_count"], data["eval_count"])
 
 
-def ask_claude(messages: list[dict]) -> dict:
+def ask_claude(messages: list[dict], tools: list[dict]) -> Turn:
     """Do the same with Claude and return its step in the format of the local model."""
     system, *conversation = messages
-    rules = system["content"] + STEP_RULES + json.dumps(DESCRIPTIONS)
+    rules = system["content"] + STEP_RULES + json.dumps(tools)
     # In JSON a text from an issue cannot pretend to be another message.
-    reply = claude.chat(rules, json.dumps(conversation, ensure_ascii=False), STEP_SCHEMA)
+    text = json.dumps(conversation, ensure_ascii=False)
+    reply = claude.chat(rules, text, build_step_schema(tools))
     step = json.loads(reply["text"])
-    if step["tool"] == NO_TOOL:
-        return {"role": "assistant", "content": step["answer"]}
-    call = {"function": {"name": step["tool"], "arguments": step["arguments"]}}
-    return {"role": "assistant", "content": "", "tool_calls": [call]}
+    message = {"role": "assistant", "content": step["answer"]}
+    if step["tool"] != NO_TOOL:
+        call = {"function": {"name": step["tool"], "arguments": step["arguments"]}}
+        message = {"role": "assistant", "content": "", "tool_calls": [call]}
+    return Turn(message, reply["input_tokens"], reply["output_tokens"])
 
 
 MODELS = {"local": ask_local, "claude": ask_claude}
+
+
+def build_step_schema(tools: list[dict]) -> dict:
+    """Describe the form for the next step. Without tools only an answer is possible."""
+    names = [tool["function"]["name"] for tool in tools]
+    return {
+        "type": "object",
+        "properties": {
+            "tool": {"type": "string", "enum": [*names, NO_TOOL]},
+            "arguments": {"type": "object"},
+            "answer": {"type": "string"},
+        },
+        "required": ["tool", "arguments", "answer"],
+        "additionalProperties": False,
+    }
 
 
 def run_tool(repo: Repository, name: str, arguments: dict) -> str:
     """Run the tool that the model asked for."""
     if name not in FUNCTIONS:
         raise AgentError(f"The model asked for an unknown tool: {name}")
-    return FUNCTIONS[name](repo, **arguments)
+    return cut(FUNCTIONS[name](repo, **arguments), MAX_RESULT_CHARS)

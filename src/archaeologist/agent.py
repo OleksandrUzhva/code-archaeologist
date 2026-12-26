@@ -1,46 +1,35 @@
 """Investigate a question step by step: the model asks for tools, this code runs them."""
 
 from archaeologist.ask import MAX_TOKENS, MODEL, send
-from archaeologist.git_history import run_git, to_text
+from archaeologist.git_history import repository_name
+from archaeologist.tools import DESCRIPTIONS, FUNCTIONS, Repository
 
 SYSTEM = (
     "You investigate the history of a code repository. "
     "Use the tools to find facts, do not guess. "
-    "Answer briefly, in the language of the question."
+    "A commit often does not explain the reason. Then follow its links to the pull request "
+    "and to the issue until you find the reason. "
+    "Answer briefly, in the language of the question, and name the commit, the pull request "
+    "and the issue that you used. If the history does not explain the reason, say so."
 )
 
 # How many times the model may reply. Without a limit it could ask for tools forever.
-MAX_STEPS = 5
+MAX_STEPS = 8
 
-# The model sees only this description, not the code of the function.
-GET_BLAME = {
-    "type": "function",
-    "function": {
-        "name": "get_blame",
-        "description": "Returns the last commit that changed a line of a file, "
-        "its author and date. Use it when the question is why a line is written this way, "
-        "or who changed it, when and in which commit.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "file": {
-                    "type": "string",
-                    "description": "Path from the root of the repository, such as src/flask/app.py",
-                },
-                "line": {"type": "integer", "description": "Number of the line, such as 42"},
-            },
-            "required": ["file", "line"],
-        },
-    },
-}
+# The conversation grows with every step and does not fit into the usual 4096 tokens.
+CONTEXT_TOKENS = 8192
 
 
 class AgentError(Exception):
     """The agent stopped without an answer."""
 
 
-def investigate(question: str, repo: str) -> str:
-    """Repeat "the model asks, the tool runs" until the model answers the question."""
+def investigate(question: str, path: str) -> str:
+    """Repeat "the model asks, the tool runs" until the model answers the question.
+
+    The path is the folder with the local copy of the repository.
+    """
+    repo = Repository(path, repository_name(path))
     messages = [
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": question},
@@ -67,8 +56,8 @@ def ask_model(messages: list[dict]) -> dict:
         "model": MODEL,
         "stream": False,
         "messages": messages,
-        "tools": [GET_BLAME],
-        "options": {"temperature": 0, "num_predict": MAX_TOKENS},
+        "tools": DESCRIPTIONS,
+        "options": {"temperature": 0, "num_predict": MAX_TOKENS, "num_ctx": CONTEXT_TOKENS},
     }
     data = send(body, timeout=300)
     # A cut-off answer comes with status 200, only this field tells it apart.
@@ -77,18 +66,8 @@ def ask_model(messages: list[dict]) -> dict:
     return data["message"]
 
 
-def run_tool(repo: str, name: str, arguments: dict) -> str:
+def run_tool(repo: Repository, name: str, arguments: dict) -> str:
     """Run the tool that the model asked for."""
-    if name != "get_blame":
+    if name not in FUNCTIONS:
         raise AgentError(f"The model asked for an unknown tool: {name}")
-    return get_blame(repo, arguments["file"], arguments["line"])
-
-
-def get_blame(repo: str, file: str, line: int) -> str:
-    """Return the last commit that changed this line, its author and date."""
-    blame = run_git(repo, ["blame", "--porcelain", "-L", f"{line},{line}", "HEAD", "--", file])
-    sha = to_text(blame).split()[0]
-    commit = run_git(
-        repo, ["log", "-1", "--no-show-signature", "--format=commit %h, author %an, date %as", sha]
-    )
-    return to_text(commit).strip()
+    return FUNCTIONS[name](repo, **arguments)

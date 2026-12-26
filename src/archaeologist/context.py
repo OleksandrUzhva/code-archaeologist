@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import datetime
 
 import psycopg
 
@@ -112,11 +113,16 @@ def describe_history(conn: psycopg.Connection, records: list[Result]) -> list[So
 
 def describe_state(conn: psycopg.Connection, record: Result) -> str:
     state, merged_at = conn.execute(FIND_STATE, [record.repository, int(record.id)]).fetchone()
+    return format_state(state, record.date, merged_at)
+
+
+def format_state(state: str, created_at: datetime, merged_at: datetime | None) -> str:
+    """Say whether the pull request was accepted and when."""
     if merged_at:
         return f"merged {merged_at:%Y-%m-%d}"
     if state == "open":
-        return f"opened {record.date:%Y-%m-%d}, not merged yet"
-    return f"opened {record.date:%Y-%m-%d}, closed without merging"
+        return f"opened {created_at:%Y-%m-%d}, not merged yet"
+    return f"opened {created_at:%Y-%m-%d}, closed without merging"
 
 
 def describe_code(code: CodeResult) -> Source:

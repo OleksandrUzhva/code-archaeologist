@@ -1,7 +1,11 @@
 """Investigate a question step by step: the model asks for tools, this code runs them."""
 
+import json
+
+from archaeologist import claude
 from archaeologist.ask import MAX_TOKENS, MODEL, send
 from archaeologist.git_history import repository_name
+from archaeologist.llm import DEFAULT_MODEL
 from archaeologist.tools import DESCRIPTIONS, FUNCTIONS, Repository
 
 SYSTEM = (
@@ -19,12 +23,33 @@ MAX_STEPS = 8
 # The conversation grows with every step and does not fit into the usual 4096 tokens.
 CONTEXT_TOKENS = 8192
 
+# Claude is called through a command that has no field for tools, so it fills in this form.
+NO_TOOL = "none"
+STEP_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "tool": {"type": "string", "enum": [*FUNCTIONS, NO_TOOL]},
+        "arguments": {"type": "object"},
+        "answer": {"type": "string"},
+    },
+    "required": ["tool", "arguments", "answer"],
+    "additionalProperties": False,
+}
+STEP_RULES = f"""
+
+You get the conversation so far as JSON. Choose only the next step.
+To use a tool, give its name and arguments and leave the answer empty. You will get the result next.
+When you know enough, set the tool to "{NO_TOOL}", leave the arguments empty and write the answer.
+
+Tools:
+"""
+
 
 class AgentError(Exception):
     """The agent stopped without an answer."""
 
 
-def investigate(question: str, path: str) -> str:
+def investigate(question: str, path: str, model: str = DEFAULT_MODEL) -> str:
     """Repeat "the model asks, the tool runs" until the model answers the question.
 
     The path is the folder with the local copy of the repository.
@@ -36,7 +61,7 @@ def investigate(question: str, path: str) -> str:
     ]
     for _ in range(MAX_STEPS):
         # The model remembers nothing, so every request has the whole conversation.
-        reply = ask_model(messages)
+        reply = MODELS[model](messages)
         messages.append(reply)
         calls = reply.get("tool_calls")
         if not calls:
@@ -50,7 +75,7 @@ def investigate(question: str, path: str) -> str:
     raise AgentError(f"The model did not answer in {MAX_STEPS} steps")
 
 
-def ask_model(messages: list[dict]) -> dict:
+def ask_local(messages: list[dict]) -> dict:
     """Send the conversation with the tools and return the next message of the model."""
     body = {
         "model": MODEL,
@@ -64,6 +89,22 @@ def ask_model(messages: list[dict]) -> dict:
     if data["done_reason"] == "length":
         raise AgentError(f"The answer was cut off at {MAX_TOKENS} tokens")
     return data["message"]
+
+
+def ask_claude(messages: list[dict]) -> dict:
+    """Do the same with Claude and return its step in the format of the local model."""
+    system, *conversation = messages
+    rules = system["content"] + STEP_RULES + json.dumps(DESCRIPTIONS)
+    # In JSON a text from an issue cannot pretend to be another message.
+    reply = claude.chat(rules, json.dumps(conversation, ensure_ascii=False), STEP_SCHEMA)
+    step = json.loads(reply["text"])
+    if step["tool"] == NO_TOOL:
+        return {"role": "assistant", "content": step["answer"]}
+    call = {"function": {"name": step["tool"], "arguments": step["arguments"]}}
+    return {"role": "assistant", "content": "", "tool_calls": [call]}
+
+
+MODELS = {"local": ask_local, "claude": ask_claude}
 
 
 def run_tool(repo: Repository, name: str, arguments: dict) -> str:

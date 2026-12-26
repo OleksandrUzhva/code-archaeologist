@@ -212,6 +212,26 @@ Four ways of searching, on the 35 questions that have an answer. Recall@10 is th
 
 One question is about 3%, so only big differences mean something here. The details are in [benchmarks](benchmarks/README.md), and `make eval` repeats the evaluation.
 
+### The agent compared with `ask`
+
+The same questions and the same judge, one run with Claude:
+
+| Correct answers | `ask` | `investigate` |
+|---|---|---|
+| Flask | 27 of 30 | 30 of 30 |
+| pytest-rerunfailures | 12 of 13 | 13 of 13 |
+| Questions about certain lines | 4 of 6 | 6 of 6 |
+
+| On the questions about lines | `ask` | `investigate` |
+|---|---|---|
+| Requests to Claude | 2 | 6 |
+| Input tokens | 5,700 | 21,600 |
+| Seconds of the model | 7 | 21 |
+
+The agent finds what a single search misses, because it can search again, open the records and run `git blame`. It costs about four times more tokens and takes three times longer.
+
+A perfect score does not mean that the agent makes no mistakes. The answers and the grades come from the same model, no person has graded the answers of the agent, its answers are longer than those of `ask`, and the six lines were chosen because their history is clear.
+
 ## Roadmap
 
 - [x] Project skeleton
@@ -221,7 +241,7 @@ One question is about 3%, so only big differences mean something here. The detai
 - [x] Semantic search over commits and PRs
 - [x] Answers with citations: code chunking, hybrid search, reranking
 - [x] Quality evaluation: retrieval and answer metrics
-- [ ] Investigation agent with tools
+- [x] Investigation agent with tools
 - [ ] Link graph between commits, PRs and issues
 - [ ] Multi-agent orchestration
 - [ ] Tracing, cost control, prompt injection protection

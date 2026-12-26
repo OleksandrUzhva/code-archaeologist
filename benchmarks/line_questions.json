@@ -1,0 +1,50 @@
+[
+  {
+    "project": "flask",
+    "kind": "line",
+    "russian": "Почему в файле src/flask/app.py в строке 733 имя сервера разбирают через urlsplit?",
+    "english": "Why does line 733 of src/flask/app.py parse the server name with urlsplit?",
+    "answer": "Раньше адрес делили по первому двоеточию через partition(\":\"). В адресах IPv6 двоеточий много, поэтому хост и порт определялись неверно, и Flask.run() с таким SERVER_NAME работал неправильно.",
+    "sources": ["6096", "6093", "7203feab"]
+  },
+  {
+    "project": "flask",
+    "kind": "line",
+    "russian": "Почему в файле src/flask/helpers.py в строке 348 сообщения сначала читают из сессии в переменную, а не добавляют сразу через setdefault?",
+    "english": "Why does line 348 of src/flask/helpers.py read the messages from the session into a variable first instead of adding them at once with setdefault?",
+    "answer": "Прежний код считал, что изменение списка внутри сессии сразу попадает в саму сессию. Это не так для сессий, которые хранят данные во внешнем хранилище: сообщение терялось. Поэтому список читают, дополняют и записывают обратно.",
+    "sources": ["417", "8445f0d9"]
+  },
+  {
+    "project": "flask",
+    "kind": "line",
+    "russian": "Почему в файле src/flask/app.py в строке 338 атрибут cli создают здесь, а не в общем базовом классе?",
+    "english": "Why does line 338 of src/flask/app.py create the cli attribute here and not in the shared base class?",
+    "answer": "Командная строка относится только к самому Flask, поэтому её нельзя держать в общем коде sansio, который используют и другие проекты.",
+    "sources": ["5270", "5fdce4c3"]
+  },
+  {
+    "project": "flask",
+    "kind": "line",
+    "russian": "Почему в файле src/flask/helpers.py в строке 608 ловят ещё и ValueError?",
+    "english": "Why does line 608 of src/flask/helpers.py also catch ValueError?",
+    "answer": "После перехода с pkgutil.get_loader на importlib.util.find_spec оказалось, что find_spec в некоторых случаях вызывает ValueError, чего прежняя функция не делала. Из-за этого ломались простые скрипты с app.run().",
+    "sources": ["5161", "5160", "bda295d3"]
+  },
+  {
+    "project": "flask",
+    "kind": "line",
+    "russian": "Почему в файле src/flask/ctx.py в строке 327 ловят HTTPException?",
+    "english": "Why does line 327 of src/flask/ctx.py catch HTTPException?",
+    "answer": "Создание адаптера адресов может завершиться ошибкой, например из-за недопустимых символов в заголовке Host. Её обрабатывают как обычную ошибку маршрутизации, чтобы клиент получил ответ 400, а не 500.",
+    "sources": ["2994", "ed9775fb"]
+  },
+  {
+    "project": "rerunfailures",
+    "kind": "none",
+    "russian": "Почему в файле src/pytest_rerunfailures.py в строке 936 от хэша берут именно 10 символов?",
+    "english": "Why does line 936 of src/pytest_rerunfailures.py take exactly 10 characters of the hash?",
+    "answer": "В истории не записано, почему выбрали именно 10 символов.",
+    "sources": []
+  }
+]

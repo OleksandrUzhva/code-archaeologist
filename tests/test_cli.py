@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from pathlib import Path
 
 import httpx2
 import psycopg
@@ -10,7 +11,10 @@ from archaeologist.answer import Reply, Statement
 from archaeologist.claude import ClaudeError
 from archaeologist.context import Source
 from archaeologist.rerank import RerankerError
+from archaeologist.run_log import RunLog
 from archaeologist.search import CodeResult, Filters, Result
+
+LOG = RunLog(Path("run.jsonl"))
 
 
 @pytest.fixture(autouse=True)
@@ -299,12 +303,14 @@ def test_investigate_prints_the_answer(monkeypatch, capsys, complete, warning):
     calls = []
     found = Investigation("It is faster.", complete, 12000, 900)
     monkeypatch.setattr(cli, "investigate", lambda *args: calls.append(args) or found)
+    monkeypatch.setattr(cli, "create_log", lambda: LOG)
 
     run(monkeypatch, "investigate", "why?", "--repo", "/code", "--model", "local")
 
-    assert calls == [("why?", "/code", "local")]
-    out = capsys.readouterr().out
-    assert out == f"It is faster.\n{warning}\nTokens: 12000 in, 900 out\n"
+    assert calls == [("why?", "/code", "local", LOG)]
+    printed = capsys.readouterr()
+    assert printed.err == "Log: run.jsonl\n"
+    assert printed.out == f"It is faster.\n{warning}\nTokens: 12000 in, 900 out\n"
 
 
 @pytest.mark.parametrize(
@@ -321,6 +327,7 @@ def test_investigate_explains_failures(monkeypatch, error, message):
         raise error
 
     monkeypatch.setattr(cli, "investigate", fail)
+    monkeypatch.setattr(cli, "create_log", lambda: LOG)
 
     with pytest.raises(SystemExit, match=message):
         run(monkeypatch, "investigate", "why?")

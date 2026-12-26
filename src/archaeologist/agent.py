@@ -1,7 +1,9 @@
 """Investigate a question step by step: the model asks for tools, this code runs them."""
 
 import json
-from dataclasses import dataclass
+import time
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
 
 import psycopg
 
@@ -9,6 +11,7 @@ from archaeologist import claude
 from archaeologist.ask import MAX_TOKENS, MODEL, send
 from archaeologist.git_history import repository_name
 from archaeologist.llm import DEFAULT_MODEL
+from archaeologist.run_log import RunLog
 from archaeologist.tools import DESCRIPTIONS, FUNCTIONS, Repository, cut
 
 SYSTEM = (
@@ -68,35 +71,67 @@ class Investigation:
     output_tokens: int
 
 
-def investigate(question: str, path: str, model: str = DEFAULT_MODEL) -> Investigation:
+def investigate(
+    question: str, path: str, model: str = DEFAULT_MODEL, log: RunLog | None = None
+) -> Investigation:
     """Repeat "the model asks, the tool runs" until the model answers or a limit is reached.
 
     The path is the folder with the local copy of the repository.
     """
+    write = log.write if log else lambda event, **details: None
+    write("start", question=question, path=path, model=model)
+    try:
+        found = follow_the_steps(question, path, model, write)
+    except Exception as error:
+        # The log only notes the failure, the error goes on to the person.
+        write("failure", kind=type(error).__name__, error=str(error))
+        raise
+    write("end", **asdict(found))
+    return found
+
+
+def follow_the_steps(
+    question: str, path: str, model: str, write: Callable[..., None]
+) -> Investigation:
     repo = Repository(path, repository_name(path))
-    ask_model = MODELS[model]
     messages = [
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": question},
     ]
     turns = []
+
+    def ask_model(tools: list[dict]) -> dict:
+        # The model remembers nothing, so every request has the whole conversation.
+        started = time.monotonic()
+        turn = MODELS[model](messages, tools)
+        turns.append(turn)
+        messages.append(turn.message)
+        write("model", step=len(turns), seconds=get_seconds(started), **asdict(turn))
+        return turn.message
+
     complete = False
     while len(turns) < MAX_STEPS and sum(turn.input_tokens for turn in turns) < MAX_INPUT_TOKENS:
-        # The model remembers nothing, so every request has the whole conversation.
-        turns.append(ask_model(messages, DESCRIPTIONS))
-        reply = turns[-1].message
-        messages.append(reply)
+        reply = ask_model(DESCRIPTIONS)
         if not reply.get("tool_calls"):
             complete = True
             break
         for call in reply["tool_calls"]:
-            name = call["function"]["name"]
-            result = run_tool(repo, name, call["function"]["arguments"])
+            name, arguments = call["function"]["name"], call["function"]["arguments"]
+            started = time.monotonic()
+            result = run_tool(repo, name, arguments)
             messages.append({"role": "tool", "tool_name": name, "content": result})
+            write(
+                "tool",
+                step=len(turns),
+                seconds=get_seconds(started),
+                name=name,
+                arguments=arguments,
+                result=result,
+            )
     if not complete:
         # What is already found is paid for, so let the model use it.
         messages.append({"role": "user", "content": LAST_REQUEST})
-        turns.append(ask_model(messages, []))
+        ask_model([])
 
     answer = turns[-1].message["content"].strip()
     if not answer:
@@ -107,6 +142,10 @@ def investigate(question: str, path: str, model: str = DEFAULT_MODEL) -> Investi
         sum(turn.input_tokens for turn in turns),
         sum(turn.output_tokens for turn in turns),
     )
+
+
+def get_seconds(started: float) -> float:
+    return round(time.monotonic() - started, 1)
 
 
 def ask_local(messages: list[dict], tools: list[dict]) -> Turn:

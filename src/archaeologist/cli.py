@@ -16,6 +16,7 @@ from archaeologist.index import index
 from archaeologist.llm import DEFAULT_MODEL, MODELS
 from archaeologist.repositories import choose_repository
 from archaeologist.rerank import RerankerError
+from archaeologist.run_log import create_log
 from archaeologist.search import WAYS, Filters, search, search_code
 from archaeologist.summarize import summarize_all
 from archaeologist.sync import sync
@@ -218,8 +219,10 @@ def run_ask(args: argparse.Namespace) -> None:
 
 
 def run_investigate(args: argparse.Namespace) -> None:
+    log = create_log()
+    print(f"Log: {log.path}", file=sys.stderr)
     try:
-        found = investigate(args.question, args.repo, args.model)
+        found = investigate(args.question, args.repo, args.model, log)
     except ClaudeError as error:
         sys.exit(
             f"Claude is unavailable: {error}. "

@@ -174,6 +174,8 @@ The tools only read: `get_blame`, `get_file_history`, `read_file`, `get_commit`,
 
 With the default `--model claude` every step is a separate request within the limits of your subscription, and the texts and code that the tools return are sent to Anthropic. With `--model local` nothing leaves your computer, but `qwen3:4b` can stop before it finds the reason.
 
+Every investigation is saved to its own file in the `logs` folder: the question, what the model asked for, what the tools returned, tokens, time and the answer or the failure. Read it to find out why an answer is wrong. The files contain texts and code of the repository, so git ignores them.
+
 The program does not check the quotes and the sources of these answers yet, so open the named records before you rely on them.
 
 ### Summarize commits

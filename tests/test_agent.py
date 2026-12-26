@@ -1,10 +1,12 @@
 import json
+from pathlib import Path
 
 import psycopg
 import pytest
 
 from archaeologist import agent
 from archaeologist.agent import Investigation
+from archaeologist.run_log import RunLog
 from archaeologist.tools import Repository
 
 ASK_COMMIT = {
@@ -225,3 +227,39 @@ def test_claude_can_only_answer_after_the_limit(monkeypatch: pytest.MonkeyPatch)
     rules, _, schema = sent[1]
     assert "get_commit" not in rules
     assert schema["properties"]["tool"]["enum"] == ["none"]
+
+
+def read_events(log: RunLog) -> list[dict]:
+    return [json.loads(line) for line in log.path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_log_has_every_step(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    fake_model(monkeypatch, [ASK_COMMIT, say("It is faster.")])
+    log = RunLog(tmp_path / "run.jsonl")
+
+    agent.investigate("Why?", "/flask", "local", log)
+
+    start, request, tool, answer, end = read_events(log)
+    assert (start["event"], start["question"], start["model"]) == ("start", "Why?", "local")
+    assert (request["event"], request["step"], request["message"]) == ("model", 1, ASK_COMMIT)
+    assert request["input_tokens"] == 1000
+    assert (tool["event"], tool["step"], tool["name"]) == ("tool", 1, "get_commit")
+    assert tool["arguments"] == {"sha": "abc"}
+    assert tool["result"] == "abc in /flask of pallets/flask"
+    assert (answer["event"], answer["step"]) == ("model", 2)
+    assert (end["event"], end["answer"], end["complete"]) == ("end", "It is faster.", True)
+
+
+def test_log_keeps_the_steps_before_a_failure(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake_model(monkeypatch, [ASK_COMMIT, say("")])
+    log = RunLog(tmp_path / "run.jsonl")
+
+    with pytest.raises(agent.AgentError):
+        agent.investigate("Why?", "/flask", "local", log)
+
+    events = read_events(log)
+    assert [event["event"] for event in events] == ["start", "model", "tool", "model", "failure"]
+    assert events[-1]["kind"] == "AgentError"
+    assert events[-1]["error"] == "The model returned an empty answer"

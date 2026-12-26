@@ -1,5 +1,6 @@
 import json
 
+import psycopg
 import pytest
 
 from archaeologist import agent
@@ -126,12 +127,47 @@ def test_cut_off_answer_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
         agent.investigate("Why?", "/flask", "local")
 
 
-def test_unknown_tool_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    call = {"function": {"name": "delete_file", "arguments": {"file": "app.py"}}}
-    fake_model(monkeypatch, [{"role": "assistant", "content": "", "tool_calls": [call]}])
+def test_model_sees_its_mistake_and_can_try_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    def get_commit(repo: Repository, sha: str) -> str:
+        if sha == "abc":
+            raise ValueError("no such commit abc")
+        return "found"
 
-    with pytest.raises(agent.AgentError, match="unknown tool: delete_file"):
+    monkeypatch.setattr(agent, "FUNCTIONS", {"get_commit": get_commit})
+    call = {"function": {"name": "get_commit", "arguments": {"sha": "abd"}}}
+    second = {"role": "assistant", "content": "", "tool_calls": [call]}
+    sent = fake_model(monkeypatch, [ASK_COMMIT, second, say("It is faster.")])
+
+    assert agent.investigate("Why?", "/flask", "local").answer == "It is faster."
+    results = [m["content"] for m in sent[2]["messages"] if m["role"] == "tool"]
+    assert results == ["Error: no such commit abc", "found"]
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments", "message"),
+    [
+        ("delete_file", {"file": "app.py"}, "Error: there is no tool delete_file, use one of: get"),
+        ("get_commit", {}, "Error: get_commit needs exactly these arguments: sha"),
+        ("get_commit", {"sha": "abc", "x": 1}, "Error: get_commit needs exactly these arguments"),
+        ("get_pr", {"number": "abc"}, "Error: number must be of type integer"),
+    ],
+)
+def test_wrong_request_is_explained_to_the_model(name: str, arguments: dict, message: str) -> None:
+    repo = Repository("/flask", "pallets/flask")
+
+    assert agent.run_tool(repo, name, arguments).startswith(message)
+
+
+def test_stopped_database_ends_the_investigation(monkeypatch: pytest.MonkeyPatch) -> None:
+    def get_commit(repo: Repository, sha: str) -> str:
+        raise psycopg.OperationalError("connection refused")
+
+    monkeypatch.setattr(agent, "FUNCTIONS", {"get_commit": get_commit})
+    sent = fake_model(monkeypatch, [ASK_COMMIT, say("I made it up.")])
+
+    with pytest.raises(psycopg.OperationalError):
         agent.investigate("Why?", "/flask", "local")
+    assert len(sent) == 1
 
 
 def fake_claude(monkeypatch: pytest.MonkeyPatch, steps: list[dict]) -> list:

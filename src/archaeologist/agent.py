@@ -3,6 +3,8 @@
 import json
 from dataclasses import dataclass
 
+import psycopg
+
 from archaeologist import claude
 from archaeologist.ask import MAX_TOKENS, MODEL, send
 from archaeologist.git_history import repository_name
@@ -157,7 +159,33 @@ def build_step_schema(tools: list[dict]) -> dict:
 
 
 def run_tool(repo: Repository, name: str, arguments: dict) -> str:
-    """Run the tool that the model asked for."""
-    if name not in FUNCTIONS:
-        raise AgentError(f"The model asked for an unknown tool: {name}")
-    return cut(FUNCTIONS[name](repo, **arguments), MAX_RESULT_CHARS)
+    """Run the tool that the model asked for.
+
+    A mistake of the model comes back to it as text, so that it can try something else. Other
+    failures, such as a stopped database, end the investigation: only a person can fix them.
+    """
+    mistake = find_mistake(name, arguments)
+    if mistake:
+        return f"Error: {mistake}"
+    try:
+        result = FUNCTIONS[name](repo, **arguments)
+    # Git reports a missing file or line, the database a value that it cannot accept.
+    except (ValueError, psycopg.DataError) as error:
+        result = f"Error: {error}"
+    return cut(result, MAX_RESULT_CHARS)
+
+
+def find_mistake(name: str, arguments: dict) -> str | None:
+    """Compare the request with the description of the tool, None means that it is correct."""
+    described = {tool["function"]["name"]: tool["function"] for tool in DESCRIPTIONS}
+    if name not in described:
+        return f"there is no tool {name}, use one of: {', '.join(described)}"
+    parameters = described[name]["parameters"]["properties"]
+    if set(arguments) != set(parameters):
+        return f"{name} needs exactly these arguments: {', '.join(parameters)}"
+    types = {"integer": int, "string": str}
+    for key, value in arguments.items():
+        expected = parameters[key]["type"]
+        if not isinstance(value, types[expected]):
+            return f"{key} must be of type {expected}"
+    return None

@@ -9,11 +9,16 @@ import psycopg
 from archaeologist import db
 from archaeologist.context import format_state
 from archaeologist.git_history import run_git, to_text
+from archaeologist.search import search, search_code
 
 # Some discussions have more than 25 000 characters, and all results stay in the conversation.
 MAX_BODY_CHARS = 1500
 MAX_TALK_CHARS = 1500
 MAX_FILES = 20
+MAX_COMMITS = 20
+MAX_LINES = 60
+MAX_FOUND = 8
+MAX_FOUND_CODE = 3
 
 FIND_COMMIT = """
     SELECT c.sha, c.author, c.authored_at, c.message
@@ -49,6 +54,9 @@ FIND_LINKS = """
     ORDER BY l.kind DESC, l.target_number
 """
 
+# Personal git settings must not change the output.
+LOG_OPTIONS = ["--no-show-signature", "--no-color"]
+
 
 @dataclass
 class Repository:
@@ -60,11 +68,9 @@ def get_blame(repo: Repository, file: str, line: int) -> str:
     """Return the last commit that changed this line, its author and date."""
     blame = run_git(repo.path, ["blame", "--porcelain", "-L", f"{line},{line}", "HEAD", "--", file])
     sha = to_text(blame).split()[0]
-    commit = run_git(repo.path, ["log", "-1", "--no-show-signature", "--format=%h%n%an%n%at", sha])
+    commit = run_git(repo.path, ["log", "-1", *LOG_OPTIONS, "--format=%h%n%an%n%at", sha])
     short_sha, author, seconds = to_text(commit).splitlines()
-    # The database has dates in UTC, a date in the time zone of the author could differ by a day.
-    date = datetime.fromtimestamp(int(seconds), UTC)
-    return f"commit {short_sha}, author {author}, date {date:%Y-%m-%d}"
+    return f"commit {short_sha}, author {author}, date {format_date(seconds)}"
 
 
 def get_commit(repo: Repository, sha: str) -> str:
@@ -119,6 +125,68 @@ def get_issue(repo: Repository, number: int) -> str:
         f"text: {cut(body, MAX_BODY_CHARS)}\n"
         f"discussion: {talk}"
     )
+
+
+def get_file_history(repo: Repository, file: str) -> str:
+    """Return the last commits that changed the file, also under its previous names."""
+    log = run_git(
+        repo.path,
+        [
+            "log",
+            "--follow",
+            f"--max-count={MAX_COMMITS + 1}",
+            *LOG_OPTIONS,
+            "--no-patch",
+            "--format=%h%x00%at%x00%s",
+            "HEAD",
+            "--",
+            file,
+        ],
+    )
+    commits = [line.split("\0") for line in log.decode("utf-8", errors="replace").splitlines()]
+    if not commits:
+        return f"There are no commits with the file {file}"
+    lines = [f"{sha} {format_date(date)} {title}" for sha, date, title in commits[:MAX_COMMITS]]
+    if len(commits) > MAX_COMMITS:
+        lines.append(f"(only the last {MAX_COMMITS} commits are shown, there are older ones)")
+    return "\n".join(lines)
+
+
+def read_file(repo: Repository, file: str, start: int, end: int) -> str:
+    """Return numbered lines of the file from the last commit.
+
+    Git reads only saved files of the repository, so the model cannot open anything else on the
+    computer, such as a file with passwords.
+    """
+    text = to_text(run_git(repo.path, ["cat-file", "blob", f"HEAD:{file}"]))
+    lines = text.splitlines()
+    start = max(start, 1)
+    last = min(end, start + MAX_LINES - 1, len(lines))
+    shown = [f"{number}: {lines[number - 1]}" for number in range(start, last + 1)]
+    return "\n".join([f"{file}, lines {start}-{last} of {len(lines)}", *shown])
+
+
+def search_index(repo: Repository, query: str) -> str:
+    """Return commits, pull requests and code that look like the query, only with their titles."""
+    found = [
+        f"{'PR' if record.kind == 'pull request' else 'commit'} "
+        f"{record.id[:8]}, {record.date:%Y-%m-%d}: {record.title}"
+        for record in search(query, way="both", limit=MAX_FOUND, repo=repo.name)
+    ]
+    found += [
+        f"code {code.path}, lines {code.start_line}-{code.end_line}: "
+        f"{code.signature or 'code outside functions'}"
+        for code in search_code(query, way="both", limit=MAX_FOUND_CODE, repo=repo.name)
+    ]
+    return "\n".join(found) or "Nothing is found"
+
+
+def format_date(seconds: str) -> str:
+    """Turn the time from git into a date in UTC, as in the database.
+
+    A date in the time zone of the author could differ by a day.
+    """
+    return f"{datetime.fromtimestamp(int(seconds), UTC):%Y-%m-%d}"
 
 
 def describe_links(conn: psycopg.Connection, repo: Repository, kind: str, id_: str) -> str:
@@ -190,10 +258,35 @@ DESCRIPTIONS = [
         "often has the reason that the commit and the pull request do not have.",
         number=("integer", "Number of the issue, such as 123"),
     ),
+    describe_tool(
+        "get_file_history",
+        "Returns the last commits that changed a file: hash, date and title. Use it when the "
+        "question is how a file changed over time, or when the last commit of a line only moved "
+        "or formatted it and you need an older one.",
+        file=("string", "Path from the root of the repository, such as src/flask/app.py"),
+    ),
+    describe_tool(
+        "read_file",
+        f"Returns lines of the current version of a file with their numbers, up to {MAX_LINES} at "
+        "once. Use it to see the code around a line or to find the number of the line you need.",
+        file=("string", "Path from the root of the repository, such as src/flask/app.py"),
+        start=("integer", "Number of the first line, such as 40"),
+        end=("integer", "Number of the last line, such as 80"),
+    ),
+    describe_tool(
+        "search_index",
+        "Searches commits, pull requests and code by meaning and by words, returns only titles. "
+        "Use it when the question has no file with a line, no hash and no number. "
+        "Then open the best results with the other tools.",
+        query=("string", "What to look for, in English and in the terms of the project"),
+    ),
 ]
 FUNCTIONS: dict[str, Callable[..., str]] = {
     "get_blame": get_blame,
     "get_commit": get_commit,
     "get_pr": get_pr,
     "get_issue": get_issue,
+    "get_file_history": get_file_history,
+    "read_file": read_file,
+    "search_index": search_index,
 }

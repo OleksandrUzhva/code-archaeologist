@@ -5,6 +5,7 @@ import psycopg
 import pytest
 
 from archaeologist import cli
+from archaeologist.agent import AgentError
 from archaeologist.answer import Reply, Statement
 from archaeologist.claude import ClaudeError
 from archaeologist.context import Source
@@ -285,3 +286,32 @@ def test_missing_choice_of_a_repository_is_explained(monkeypatch, args):
 
     with pytest.raises(SystemExit, match="Choose a repository"):
         run(monkeypatch, *args, "why?")
+
+
+def test_investigate_prints_the_answer(monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(cli, "investigate", lambda *args: calls.append(args) or "It is faster.")
+
+    run(monkeypatch, "investigate", "why?", "--repo", "/code", "--model", "local")
+
+    assert calls == [("why?", "/code", "local")]
+    assert capsys.readouterr().out == "It is faster.\n"
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (ClaudeError("not signed in"), "Claude is unavailable: not signed in.*--model local"),
+        (httpx2.ConnectError("refused"), "The model is unavailable: refused"),
+        (AgentError("The model returned an empty answer"), "The investigation failed: The model"),
+        (ValueError("not a GitHub repository"), "The investigation failed: not a GitHub"),
+    ],
+)
+def test_investigate_explains_failures(monkeypatch, error, message):
+    def fail(*args):
+        raise error
+
+    monkeypatch.setattr(cli, "investigate", fail)
+
+    with pytest.raises(SystemExit, match=message):
+        run(monkeypatch, "investigate", "why?")

@@ -6,7 +6,7 @@ Answers the question "why was this code written this way?"
 
 Point it at a file and a line, and it reconstructs the decision from commits, pull requests, issues and discussions, then explains it with links to the sources.
 
-> **Status: early development.** Four parts work: collecting git and GitHub history into PostgreSQL, search by meaning and by words over commits, pull requests and Python code, summaries of single commits with a local model, and a first version of answers with quotes from the sources. The other features below are planned, not yet available.
+> **Status: early development.** Five parts work: collecting git and GitHub history into PostgreSQL, search by meaning and by words over commits, pull requests and Python code, summaries of single commits with a local model, a first version of answers with quotes from the sources, and an early version of the agent. The other features below are planned, not yet available.
 
 ## How it will work
 
@@ -159,6 +159,22 @@ Choose who answers:
 
 - `--model claude` is the default. The question and the sources, including parts of the code, are sent to Anthropic, and every question uses the limits of your subscription. Claude gets no tools and can only answer.
 - `--model local` uses `qwen3:4b` in Ollama. Nothing leaves your computer, but the answers are weaker: the small model writes worse queries, can miss the answer or make one up.
+
+### Investigate a line
+
+An early version of the agent. It needs the same setup as `ask` and the local copy of the repository, whose history is already saved:
+
+```bash
+uv run --env-file .env archaeologist investigate --repo path/to/flask "Why does line 255 of src/flask/helpers.py have code: int = 303?"
+```
+
+`ask` searches once. The agent goes step by step: the model chooses a tool, the program runs it and sends the result back, until the model can answer. For this question it opens `git blame`, the commit, its pull request and the issue with the reason.
+
+The tools only read: `get_blame`, `get_file_history`, `read_file`, `get_commit`, `get_pr`, `get_issue` and `search_index`. The model may reply at most 8 times.
+
+With the default `--model claude` every reply is a separate request within the limits of your subscription, and the texts and code that the tools return are sent to Anthropic. With `--model local` nothing leaves your computer, but `qwen3:4b` can stop before it finds the reason.
+
+The program does not check the quotes and the sources of these answers yet, so open the named records before you rely on them.
 
 ### Summarize commits
 

@@ -7,6 +7,7 @@ from datetime import date
 import httpx2
 import psycopg
 
+from archaeologist.agent import AgentError, investigate
 from archaeologist.answer import answer_question
 from archaeologist.claude import ClaudeError
 from archaeologist.context import Source
@@ -71,6 +72,19 @@ def main() -> None:
         "--repo", metavar="NAME", help="saved repository, such as flask, if there are several"
     )
     command.set_defaults(run=run_ask)
+
+    command = commands.add_parser(
+        "investigate", help="let the model follow git blame, commits, pull requests and issues"
+    )
+    command.add_argument("question", help="question in any language, in quotes")
+    command.add_argument("--repo", default=".", help="path to the git repository")
+    command.add_argument(
+        "--model",
+        choices=MODELS,
+        default=DEFAULT_MODEL,
+        help="Claude with your subscription (default) or the local model",
+    )
+    command.set_defaults(run=run_investigate)
 
     args = parser.parse_args()
     try:
@@ -201,6 +215,20 @@ def run_ask(args: argparse.Namespace) -> None:
             print("  WARNING: this quote is not in the source, do not trust the statement")
     print("\nSources:")
     print_links([statement.source for statement in reply.statements])
+
+
+def run_investigate(args: argparse.Namespace) -> None:
+    try:
+        print(investigate(args.question, args.repo, args.model))
+    except ClaudeError as error:
+        sys.exit(
+            f"Claude is unavailable: {error}. "
+            "To use the local model: archaeologist investigate --model local"
+        )
+    except httpx2.HTTPError as error:
+        sys.exit(f"The model is unavailable: {error}")
+    except (AgentError, ValueError) as error:
+        sys.exit(f"The investigation failed: {error}")
 
 
 def print_links(sources: list[Source]) -> None:

@@ -9,6 +9,7 @@ import psycopg
 from archaeologist import db
 from archaeologist.context import format_state
 from archaeologist.git_history import run_git, to_text
+from archaeologist.graph import Node, find_related
 from archaeologist.search import search, search_code
 
 # Some discussions have more than 25 000 characters, and all results stay in the conversation.
@@ -19,6 +20,9 @@ MAX_COMMITS = 20
 MAX_LINES = 60
 MAX_FOUND = 8
 MAX_FOUND_CODE = 3
+# Some pull requests have 250 commits.
+MAX_RELATED = 20
+MAX_TITLE_CHARS = 100
 
 FIND_COMMIT = """
     SELECT c.sha, c.author, c.authored_at, c.message
@@ -52,6 +56,20 @@ FIND_LINKS = """
     LEFT JOIN pull_requests p ON p.repo_id = l.repo_id AND p.number = l.target_number
     WHERE r.name = %s AND l.source_kind = %s AND l.source_id = %s
     ORDER BY l.kind DESC, l.target_number
+"""
+# Everything the model needs to choose a record without opening it.
+FIND_TITLES = """
+    SELECT 'commit', c.sha, split_part(c.message, E'\n', 1), NULL, c.authored_at, NULL
+    FROM commits c JOIN repositories r ON r.id = c.repo_id
+    WHERE r.name = %(repo)s AND c.sha = ANY(%(ids)s)
+    UNION ALL
+    SELECT 'pull_request', p.number::text, p.title, p.state, p.created_at, p.merged_at
+    FROM pull_requests p JOIN repositories r ON r.id = p.repo_id
+    WHERE r.name = %(repo)s AND p.number::text = ANY(%(ids)s)
+    UNION ALL
+    SELECT 'issue', i.number::text, i.title, i.state, i.created_at, NULL
+    FROM issues i JOIN repositories r ON r.id = i.repo_id
+    WHERE r.name = %(repo)s AND i.number::text = ANY(%(ids)s)
 """
 
 # Personal git settings must not change the output.
@@ -127,6 +145,31 @@ def get_issue(repo: Repository, number: int) -> str:
     )
 
 
+def follow_links(repo: Repository, record: str, depth: int) -> str:
+    """Return the records linked to this one in both directions, with titles but without texts."""
+    word, _, id_ = record.strip().partition(" ")
+    kinds = {"commit": "commit", "pr": "pull_request", "issue": "issue"}
+    if word.lower() not in kinds or not id_:
+        raise ValueError("record must look like: commit 1a2b3c4d, PR 123 or issue 123")
+    kind = kinds[word.lower()]
+    with db.connect() as conn:
+        if kind == "commit":
+            commits = conn.execute(FIND_COMMIT, [repo.name, id_]).fetchall()
+            if len(commits) != 1:
+                return f"There is no single commit {id_}"
+            id_ = commits[0][0]
+        found = find_related(conn, repo.name, kind, id_, depth)
+        shown = found[:MAX_RELATED]
+        rows = conn.execute(FIND_TITLES, {"repo": repo.name, "ids": [node.id for node in shown]})
+        titles = {(row[0], row[1]): row[2:] for row in rows}
+    if not found:
+        return f"Nothing is linked to {record}, or there is no such record"
+    lines = [describe_node(node, titles.get((node.kind, node.id))) for node in shown]
+    if len(found) > len(shown):
+        lines.append(f"(only {len(shown)} of {len(found)} records are shown)")
+    return "\n".join(lines)
+
+
 def get_file_history(repo: Repository, file: str) -> str:
     """Return the last commits that changed the file, also under its previous names."""
     log = run_git(
@@ -198,6 +241,32 @@ def describe_links(conn: psycopg.Connection, repo: Repository, kind: str, id_: s
     return ", ".join(links) or "none"
 
 
+def describe_node(node: Node, details: tuple | None) -> str:
+    """Name the record, its state and title, and the link that leads to it."""
+    name = name_record(node.kind, node.id)
+    ends = [name_record(node.previous_kind, node.previous_id), name]
+    if node.is_back:
+        ends.reverse()
+    link = f"{ends[0]} {node.link.replace('_', ' ')} {ends[1]}"
+    if details is None:  # a file has only its path
+        return f"{name} [{link}]"
+    title, state, created_at, merged_at = details
+    if node.kind == "pull_request":
+        when = format_state(state, created_at, merged_at)
+    elif node.kind == "issue":
+        when = f"opened {created_at:%Y-%m-%d}, {state}"
+    else:
+        when = f"{created_at:%Y-%m-%d}"
+    return f"{name}, {when}: {title[:MAX_TITLE_CHARS]} [{link}]"
+
+
+def name_record(kind: str, id_: str) -> str:
+    """Name the record as the model has to name it in its next request."""
+    if kind == "commit":
+        return f"commit {id_[:8]}"
+    return f"{'PR' if kind == 'pull_request' else kind} {id_}"
+
+
 def describe_talk(conn: psycopg.Connection, repo: Repository, number: int) -> str:
     comments = conn.execute(FIND_COMMENTS, [repo.name, number])
     talk = "\n".join(f"{author}: {body.strip()}" for author, body in comments)
@@ -259,6 +328,15 @@ DESCRIPTIONS = [
         number=("integer", "Number of the issue, such as 123"),
     ),
     describe_tool(
+        "follow_links",
+        "Returns commits, pull requests and issues linked to a record in both directions, only "
+        "with titles, dates and states. Use it to find what came out of an issue or which other "
+        "attempts there were. Then open the best results with the other tools. The word closes "
+        "is what the author wanted: a pull request without merging did not change the project.",
+        record=("string", "The record to start from: commit 1a2b3c4d, PR 123 or issue 123"),
+        depth=("integer", "Number of steps from 1 to 3. Start with 1, more steps add noise"),
+    ),
+    describe_tool(
         "get_file_history",
         "Returns the last commits that changed a file: hash, date and title. Use it when the "
         "question is how a file changed over time, or when the last commit of a line only moved "
@@ -286,6 +364,7 @@ FUNCTIONS: dict[str, Callable[..., str]] = {
     "get_commit": get_commit,
     "get_pr": get_pr,
     "get_issue": get_issue,
+    "follow_links": follow_links,
     "get_file_history": get_file_history,
     "read_file": read_file,
     "search_index": search_index,

@@ -205,6 +205,51 @@ def test_wrong_kind_of_number_is_explained(conn: psycopg.Connection) -> None:
     assert tools.get_issue(REPO, 7) == "There is no issue 7, it can be a pull request"
 
 
+def test_links_lead_back_from_an_issue(conn: psycopg.Connection) -> None:
+    assert tools.follow_links(REPO, "issue 5", 1) == (
+        "PR 7, merged 2020-06-02: Faster start [PR 7 closes issue 5]\n"
+        "commit abc111, 2020-05-01: Start faster [commit abc111 mentions issue 5]"
+    )
+
+
+def test_links_of_a_commit_show_the_state_of_the_issue(conn: psycopg.Connection) -> None:
+    assert tools.follow_links(REPO, "commit abc", 1).splitlines() == [
+        "PR 7, merged 2020-06-02: Faster start [commit abc111 part of PR 7]",
+        "issue 5, opened 2020-04-01, closed: Slow start [commit abc111 mentions issue 5]",
+        "file README.md [commit abc111 changes file README.md]",
+        "file src/app.py [commit abc111 changes file src/app.py]",
+    ]
+
+
+def test_links_show_that_a_pull_request_was_not_accepted(conn: psycopg.Connection) -> None:
+    conn.execute("UPDATE pull_requests SET merged_at = NULL WHERE repo_id = 1")
+
+    first = tools.follow_links(REPO, "issue 5", 1).splitlines()[0]
+
+    assert first.startswith("PR 7, opened 2020-05-01, closed without merging: Faster start")
+
+
+def test_long_list_of_links_says_that_it_is_not_complete(
+    conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tools, "MAX_RELATED", 1)
+
+    lines = tools.follow_links(REPO, "issue 5", 1).splitlines()
+
+    assert lines[1:] == ["(only 1 of 2 records are shown)"]
+
+
+def test_record_without_links_is_explained(conn: psycopg.Connection) -> None:
+    assert tools.follow_links(REPO, "PR 404", 1).startswith("Nothing is linked to PR 404")
+    assert tools.follow_links(REPO, "commit fff", 1) == "There is no single commit fff"
+
+
+@pytest.mark.parametrize("record", ["1135", "file app.py", "issue"])
+def test_unclear_record_is_a_mistake_of_the_model(record: str) -> None:
+    with pytest.raises(ValueError, match="must look like"):
+        tools.follow_links(REPO, record, 1)
+
+
 def test_cut_text_says_that_it_is_not_complete() -> None:
     assert tools.cut(" short ", 5) == "short"
     assert tools.cut("too long", 3) == "too... (cut, 8 characters in total)"

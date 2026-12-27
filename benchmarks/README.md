@@ -307,6 +307,35 @@ The judge above sees only the expected answer. Here Claude Sonnet reads the sour
 - **The check trusts the source.** The description of one pull request sounds as if Flask itself was fixed, but only a test was changed. The statement that repeats it counts as supported. Only the code of the change would show the mistake.
 - The same model writes and checks the statements.
 
+## Links for the agent
+
+The agent answers with the tool `follow_links` and without it. The other tools already show where a commit or a pull request leads. Only `follow_links` goes back, from an issue to the changes that refer to it. Every question was asked once.
+
+**Questions in words, written by a person and by Claude.** 9 need several linked records. A person checked three of the seven that Claude wrote. The agent can guess, so the opened records are counted too.
+
+| 9 questions that need a chain | Without | With |
+|---|---|---|
+| Correct answers, the rest is partly correct | 8 of 9 | 8 of 9 |
+| All needed records opened | 9 of 9 | 9 of 9 |
+| Requests to Claude | 5.8 | 5.4 |
+| Input tokens | 23 900 | 26 000 |
+
+There is no gain. The linked records have similar titles, so the search finds them all. The questions were too easy to show a difference.
+
+**Questions chosen by a rule**, which was fixed before the run: "What change fixed issue N?" for closed issues of Flask with exactly one merged pull request. For the hard ones the titles have no common words and the issue does not name the pull request. 37 issues match, 10 were taken in the order of a hash. The program checks the answers.
+
+| | Hard, without | Hard, with | Easy, without | Easy, with |
+|---|---|---|---|---|
+| Right change named | 8 of 10 | **10 of 10** | 5 of 5 | 5 of 5 |
+| Requests to Claude | 6.2 | **3.8** | 5.4 | 4.6 |
+| Input tokens | 24 600 | **12 400** | 20 100 | 15 400 |
+| Seconds of the model | 22 | **12** | 18 | 16 |
+
+- **The links help when they exist and the search cannot see them.** Pull request 531 is called "Fixes #519 by adding return statement", and issue 519 is about an unclear comment. The search did not connect them, the link did it in one step.
+- The saving is more certain than the accuracy: 8 of the 10 hard questions took fewer requests, one took the same and one took more. Two more right answers can still be a coincidence.
+- These questions suit the graph: they name the issue and need exactly the step back. They do not show an average question.
+- Both wrong answers admitted that the change was not found.
+
 ## Run
 
 **`make eval` measures the whole `ask` command**: the search, the grades of the judge and the support of the sources. It adds a row for each of the two projects to [results.md](results.md) with the date and the commit. Both have to be saved in the database. A plus after the commit means that the code had changes that were not committed, so this commit alone does not give the same result. Saved replies of Claude are used again, and only what has changed needs new requests.
@@ -349,6 +378,13 @@ uv run --env-file .env python benchmarks/search_ways.py words meaning
 
 ```bash
 uv run --env-file .env python benchmarks/graph_expansion.py
+```
+
+`chain_quality.py` and `link_quality.py` compare the agent with and without the links. Each takes about 2 minutes and more than 100 requests to Claude in the first run, the replies are kept:
+
+```bash
+uv run --env-file .env python benchmarks/chain_quality.py path/to/flask path/to/pytest-rerunfailures
+uv run --env-file .env python benchmarks/link_quality.py path/to/flask
 ```
 
 `answer_quality.py` needs up to 90 requests to Claude in the first run. It keeps the replies in the same folder, so later runs only ask about what has changed:

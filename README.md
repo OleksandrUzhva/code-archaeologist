@@ -254,7 +254,7 @@ A perfect score does not mean that the agent makes no mistakes. The answers and 
 - [x] Answers with citations: code chunking, hybrid search, reranking
 - [x] Quality evaluation: retrieval and answer metrics
 - [x] Investigation agent with tools
-- [ ] Link graph between commits, PRs and issues
+- [x] Link graph between commits, PRs and issues
 - [ ] Multi-agent orchestration
 - [ ] Tracing, cost control, prompt injection protection
 - [ ] MCP server and web interface

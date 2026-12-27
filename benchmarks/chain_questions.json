@@ -1,0 +1,90 @@
+[
+  {
+    "repo": "pallets/flask",
+    "kind": "one",
+    "russian": "Как исправили проблему с flask run --debug, что теперь она не выдаёт ошибку?",
+    "english": "How was the problem with flask run --debug fixed so that it no longer gives an error?",
+    "answer": "В команду flask run добавили собственный флаг --debug. Раньше он работал только перед run: flask --debug run.",
+    "needs": [["4779", "4bc0e494", "bd26928f", "229dcbb5"]]
+  },
+  {
+    "repo": "pallets/flask",
+    "kind": "chain",
+    "russian": "Почему проблему с flask run --debug не решили простой правкой справки?",
+    "english": "Why was the problem with flask run --debug not solved by simply correcting the help text?",
+    "answer": "Правку справки предлагали в PR 4778, но не приняли. Выбрали PR 4779: добавить флаг --debug в саму команду flask run, потому что люди и так часто пишут его там и команда становится понятнее.",
+    "needs": [["4778"], ["4779", "4bc0e494", "bd26928f", "229dcbb5"]]
+  },
+  {
+    "repo": "pytest-dev/pytest-rerunfailures",
+    "kind": "chain",
+    "russian": "Почему после исправления с teardown в отчёте JUnit появились лишние записи о тестах?",
+    "english": "Why did extra test entries appear in the JUnit report after the teardown fix?",
+    "answer": "Чтобы другие плагины узнавали о teardown (issue 237), PR 347 начал передавать отчёт о нём после каждой перезапущенной попытки. А pytest при записи JUnit закрывает запись о тесте на каждом teardown, поэтому следующая попытка открывала новую (issue 393). Исправили в PR 399.",
+    "needs": [["347", "237", "793c15f1"], ["393", "399", "6549f90b"]]
+  },
+  {
+    "repo": "pallets/flask",
+    "kind": "chain",
+    "russian": "Почему забытые скобки у template_filter не сделали ошибкой, а разрешили писать без них?",
+    "english": "Why were missing parentheses on template_filter allowed instead of being made an error?",
+    "answer": "Ошибку TypeError предлагали в PR 5735, но разработчики решили её не выдавать: в Python декораторы с необязательными аргументами часто работают и со скобками, и без. Приняли PR 5736, где запись без скобок поддержали.",
+    "needs": [["5735"], ["5736", "daf1510a", "edebd370", "ed1c9e95"]]
+  },
+  {
+    "repo": "pallets/flask",
+    "kind": "chain",
+    "russian": "Из-за какого изменения Flask перестал превращать Decimal в JSON, пока поддержку не вернули?",
+    "english": "Which change made Flask stop converting Decimal to JSON until the support was brought back?",
+    "answer": "Из-за отказа от simplejson (issue 3555, PR 3562): simplejson умел превращать Decimal, а встроенный json не умеет. Поддержку вернули в PR 4160 по issue 4157.",
+    "needs": [["3555", "3562", "756902cc", "8b5f760b", "c43edfc7", "e69b49bd"], ["4157", "4160", "892ae955", "66d9d4fa"]]
+  },
+  {
+    "repo": "pallets/flask",
+    "kind": "chain",
+    "russian": "Почему stream_with_context в async-маршрутах починили, хотя сначала считали, что это нельзя поддержать?",
+    "english": "Why was stream_with_context fixed for async views although at first it was thought impossible to support?",
+    "answer": "Сначала разработчик решил, что потоковый ответ в async не поддержать. Потом нашёл, что дело не в async, а в самом stream_with_context: контекст включался слишком рано, во временном цикле событий (issue 5774). В PR 5799 контекст стали включать только когда начинается чтение потока.",
+    "needs": [["5774"], ["5799", "9822a035", "38b4c1e1"]]
+  },
+  {
+    "repo": "pallets/flask",
+    "kind": "chain",
+    "russian": "Почему первую попытку объединить контексты приложения и запроса отклонили, хотя саму идею потом реализовали?",
+    "english": "Why was the first attempt to merge the app and request contexts rejected although the idea was implemented later?",
+    "answer": "PR 5705 отклонили, потому что задачу разработчик оставил за собой: она очень сложная, требует продумать совместимость, а в PR было много проблем. Позже он сделал объединение сам в PR 5812.",
+    "needs": [["5705"], ["5812", "c2705ffd", "adf36367"]]
+  },
+  {
+    "repo": "pallets/flask",
+    "kind": "chain",
+    "russian": "Почему после исправления provide_automatic_options предложили ещё одну правку на ту же тему?",
+    "english": "Why was one more change proposed on the same subject after provide_automatic_options was fixed?",
+    "answer": "PR 5917 исправил только саму настройку: раньше ею можно было выключить OPTIONS, но не включить. Проверка OPTIONS при каждом запросе осталась, и PR 5918 предлагает сделать её обычным маршрутом. PR 5918 ещё не принят.",
+    "needs": [["5917", "e82db2ca", "12e95c93"], ["5918"]]
+  },
+  {
+    "repo": "pallets/flask",
+    "kind": "chain",
+    "russian": "Какое более раннее исправление стало образцом для понятной ошибки, когда render_template вызывают вне приложения?",
+    "english": "Which earlier fix was the example for the clear error when render_template is called outside an application?",
+    "answer": "Исправление ошибки after_this_request вне запроса: issue 4333, PR 4348. Автор PR 4693 сам пишет, что случай с render_template такой же и тот он уже исправлял.",
+    "needs": [["4693", "58f3536a", "a7859c69"], ["4333", "4348", "633449a3", "b1a00ebc", "6389c075"]]
+  },
+  {
+    "repo": "pytest-dev/pytest-rerunfailures",
+    "kind": "chain",
+    "russian": "Какие две жалобы пользователей закрыла правка пропавшего teardown фикстур?",
+    "english": "Which two user complaints were solved by the fix of the missing fixture teardown?",
+    "answer": "Issue 234: с only_rerun или rerun_except не вызывался teardown фикстур уровня session и class. Issue 241: teardown фикстуры уровня class не вызывался, если следующий тест проходил только после перезапуска или падал и после него. Обе закрыл PR 260.",
+    "needs": [["234"], ["241"], ["260", "259", "0ab54f00"]]
+  },
+  {
+    "repo": "pallets/flask",
+    "kind": "one",
+    "russian": "Почему для функции в errorhandler отказались от точной проверки типа исключения?",
+    "english": "Why was the exact type check of the exception given up for the function in errorhandler?",
+    "answer": "Точный тип не удавалось описать для всех способов применения: исправление одного случая ломало другой. Поэтому в PR 4487 аргумент сделали Any.",
+    "needs": [["4487", "190dd4df", "88863288", "cb7cd1e7"]]
+  }
+]

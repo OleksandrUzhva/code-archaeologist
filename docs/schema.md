@@ -147,6 +147,7 @@ erDiagram
 - **`mentions` and `closes` come from texts:** commit messages, titles and descriptions of pull requests. `closes` means that the number follows a word such as `fixes` or `closes`. These links are rebuilt on every run, so a link disappears when the text was edited.
 - **`part_of` comes from GitHub:** the commit belongs to the pull request, even if its message has no number. The commit itself can be missing from `commits`: it was squashed, or the local copy of the repository is behind GitHub.
 - **References to other repositories are ignored**, and so are numbers that do not exist in this one. A color such as `#333` can still be taken for an issue with the same number.
+- **Merges made inside a fork are ignored.** The text "Merge pull request #1 from pallets/master" in a pull request is about number 1 of the fork.
 - **The database does not check sources and targets**, because they can be in different tables. The loader saves only links to known pull requests and issues.
 
 ## The graph

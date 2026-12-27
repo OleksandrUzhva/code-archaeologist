@@ -28,6 +28,11 @@ REFERENCE = re.compile(
     re.VERBOSE | re.IGNORECASE,
 )
 
+# A pull request from a fork can have the merges made inside the fork. Their numbers belong to the
+# fork: "Merge pull request #1 from pallets/master" is not about issue 1 of the project itself.
+# In a commit the same words are about a pull request of the project.
+FORK_MERGE = re.compile(r"\bMerge pull request #[0-9]+ from\b", re.IGNORECASE)
+
 
 def find_references(text: str, name: str) -> dict[int, str]:
     """Return the numbers that the text refers to in this repository, each with its kind."""
@@ -61,6 +66,8 @@ def save_text_links(conn: psycopg.Connection, repo_id: int, name: str) -> dict[s
     counts = {"mentions": 0, "closes": 0}
     rows = []
     for source_kind, source_id, text in texts:
+        if source_kind == "pull_request":
+            text = FORK_MERGE.sub("", text)
         for number, kind in find_references(text, name).items():
             refers_to_itself = source_kind == "pull_request" and source_id == str(number)
             # An unknown number is something else, for example a color.

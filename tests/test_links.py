@@ -83,6 +83,18 @@ def test_link_disappears_when_the_text_was_edited(conn: psycopg.Connection) -> N
     assert read_links(conn) == [("commit", "abc", "mentions", 46), ("commit", "abc", "part_of", 46)]
 
 
+def test_merge_inside_a_fork_is_not_a_link(conn: psycopg.Connection) -> None:
+    """The same words lead to a pull request of the project when they are in a commit."""
+    conn.execute("UPDATE commits SET message = 'Merge pull request #46 from anna/fix'")
+    conn.execute(
+        "UPDATE pull_requests SET title = 'Merge pull request #45 from pallets/master', body = NULL"
+    )
+
+    save_text_links(conn, 1, NAME)
+
+    assert read_links(conn) == [("commit", "abc", "mentions", 46)]
+
+
 def make_pulls_client(*pulls: dict, rest: list[dict] | None = None) -> httpx2.Client:
     def answer(request: httpx2.Request) -> httpx2.Response:
         if request.url.path != "/graphql":

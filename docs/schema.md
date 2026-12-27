@@ -148,3 +148,29 @@ erDiagram
 - **`part_of` comes from GitHub:** the commit belongs to the pull request, even if its message has no number. The commit itself can be missing from `commits`: it was squashed, or the local copy of the repository is behind GitHub.
 - **References to other repositories are ignored**, and so are numbers that do not exist in this one. A color such as `#333` can still be taken for an issue with the same number.
 - **The database does not check sources and targets**, because they can be in different tables. The loader saves only links to known pull requests and issues.
+
+## The graph
+
+The same tables can be read as a graph: records are nodes, relations between them are edges. It needs no tables of its own.
+
+| Node | Identified by | Stored in |
+|---|---|---|
+| commit | hash | `commits` |
+| pull request | number | `pull_requests` |
+| issue | number | `issues` |
+| file | path | `files_changed` |
+| author | name | `commits.author` |
+
+| Edge | From | To | Stored in |
+|---|---|---|---|
+| changes | commit | file | `files_changed` |
+| part of | commit | pull request | `links`, `part_of` |
+| closes | commit or pull request | pull request or issue | `links`, `closes` |
+| mentions | commit or pull request | pull request or issue | `links`, `mentions` |
+| wrote | author | commit | `commits.author` |
+
+- **An edge is stored in one direction but can be read in both.** Pull request 5898 closes issue 5895, so from the issue the same row answers which pull request closed it.
+- **An edge exists only if somebody left a trace.** When a pull request fixes an issue but neither its text nor its commits have the number, the graph has no path between them.
+- **Descriptions of issues and comments are not searched for links**, so a reference that is only there is not an edge.
+- **Some nodes are connected to almost everything.** In Flask one author wrote 1865 commits, and `flask/app.py` was changed by 355. Two records that meet only in such a node are usually unrelated.
+- **A renamed file is two nodes**, one for each path.

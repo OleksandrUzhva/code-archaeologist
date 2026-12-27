@@ -225,6 +225,22 @@ The last column counts the questions for which the right record gets into the fi
 - The reranker again makes the order worse, now on new questions. So `ask` stays without it.
 - To tell a real difference of 3% from a coincidence, hundreds of questions are needed, not 35.
 
+### Neighbours in the graph of links
+
+The search finds commits and pull requests, but not issues. `ask` already adds the issues that a found record closes. Here everything linked to the first 8 records is added, 7.5 records per question on average, and then the best 8 of all are kept. The same 35 questions, 23 of them have an expected issue.
+
+| Records for the model | Has a right source | Has a right issue |
+|---|---|---|
+| **As now** | 33 of 35 | 20 of 23 |
+| Neighbours, each after its record | 33 of 35 | 22 of 23 |
+| Reranker without neighbours | 32 of 35 | 19 of 23 |
+| Neighbours and the reranker | 33 of 35 | 21 of 23 |
+
+- **There is no clear gain, so `ask` stays as it is.** One or two questions can be a coincidence, and only the sources were measured, not the answers.
+- The links brought the issue for one question that `ask` had no right source for. For another question the neighbours took the place of the right commit.
+- The reranker did not help to choose among the neighbours, also when it got a query in English instead of the question: 33 and 21 with the neighbours, 31 and 18 without.
+- The questions were written from single pull requests, so few of them need a chain of links. The agent follows the links itself.
+
 ## Answers of the ask command
 
 Claude Sonnet answers the 30 questions, and Claude Sonnet as a judge compares every answer with the expected one. The judge does not see the sources. A correct answer names every part of the reason. An answer that names the main reason but contradicts the expected answer is wrong, because a reader who sees a true part will believe the false one.
@@ -327,6 +343,12 @@ uv run --env-file .env python benchmarks/search_metrics.py
 
 ```bash
 uv run --env-file .env python benchmarks/search_ways.py words meaning
+```
+
+`graph_expansion.py` takes about 20 seconds. With `--rerank` it needs the running reranker and about 6 minutes:
+
+```bash
+uv run --env-file .env python benchmarks/graph_expansion.py
 ```
 
 `answer_quality.py` needs up to 90 requests to Claude in the first run. It keeps the replies in the same folder, so later runs only ask about what has changed:

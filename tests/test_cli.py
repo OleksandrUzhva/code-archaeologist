@@ -13,6 +13,7 @@ from archaeologist.context import Source
 from archaeologist.rerank import RerankerError
 from archaeologist.run_log import RunLog
 from archaeologist.search import CodeResult, Filters, Result
+from archaeologist.signals import Companion, LinkedIssue
 
 LOG = RunLog(Path("run.jsonl"))
 
@@ -331,3 +332,30 @@ def test_investigate_explains_failures(monkeypatch, error, message):
 
     with pytest.raises(SystemExit, match=message):
         run(monkeypatch, "investigate", "why?")
+
+
+def test_signals_show_files_that_change_together(monkeypatch, capsys):
+    monkeypatch.setattr(
+        cli, "find_changed_together", lambda repo, path: [Companion("test_app.py", 3, 4)]
+    )
+
+    run(monkeypatch, "signals", "--file", "app.py")
+
+    assert capsys.readouterr().out == (
+        "app.py was changed by 4 commits, together with:\n  75%    3  test_app.py\n"
+    )
+
+
+def test_signals_explain_that_nothing_is_found(monkeypatch):
+    monkeypatch.setattr(cli, "find_changed_together", lambda repo, path: [])
+
+    with pytest.raises(SystemExit, match="No files change together with app.py"):
+        run(monkeypatch, "signals", "--file", "app.py")
+
+
+def test_signals_show_issues_without_a_file(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "find_linked_issues", lambda repo: [LinkedIssue(5, "Slow", 2, 1)])
+
+    run(monkeypatch, "signals")
+
+    assert capsys.readouterr().out == "issue 5: Slow\n    commits: 2, pull requests: 1\n"

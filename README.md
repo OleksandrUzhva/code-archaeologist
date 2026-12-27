@@ -132,6 +132,18 @@ uv run --env-file .env archaeologist search --code --by meaning "How is a file s
 - `--by meaning` understands other words and other languages, but can miss an exact name. The number is the distance: the smaller, the better.
 - `--by words` finds exact names. One common word is enough to be found, and rare words weigh more. The number is the relevance: the bigger, the better. The history of Flask is in English, so a question in another language finds only the names in it. Embeddings and Ollama are not needed.
 
+### See what is related
+
+The history also has relations that nobody wrote down. Files that change in the same commits usually depend on each other:
+
+```bash
+uv run --env-file .env archaeologist signals --repo flask --file src/flask/helpers.py
+```
+
+The percentage is the share of the commits with this file that also changed the other one. Commits with more than 20 files are skipped. After a rename the count starts again.
+
+Without `--file` the command shows the issues that most commits and pull requests refer to.
+
 ### Ask a question
 
 An early version. Requires calculated embeddings and [Claude Code](https://code.claude.com/docs) signed in with your own Claude subscription:

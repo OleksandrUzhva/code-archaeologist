@@ -18,6 +18,7 @@ from archaeologist.repositories import choose_repository
 from archaeologist.rerank import RerankerError
 from archaeologist.run_log import create_log
 from archaeologist.search import WAYS, Filters, search, search_code
+from archaeologist.signals import find_changed_together, find_linked_issues
 from archaeologist.summarize import summarize_all
 from archaeologist.sync import sync
 
@@ -86,6 +87,15 @@ def main() -> None:
         help="Claude with your subscription (default) or the local model",
     )
     command.set_defaults(run=run_investigate)
+
+    command = commands.add_parser(
+        "signals", help="show issues with most links, or files that change together with a file"
+    )
+    command.add_argument("--file", help="full path in the repository, such as src/flask/app.py")
+    command.add_argument(
+        "--repo", metavar="NAME", help="saved repository, such as flask, if there are several"
+    )
+    command.set_defaults(run=run_signals)
 
     args = parser.parse_args()
     try:
@@ -236,6 +246,23 @@ def run_investigate(args: argparse.Namespace) -> None:
     if not found.complete:
         print("\nWARNING: a limit stopped the investigation, the answer can be incomplete")
     print(f"\nTokens: {found.input_tokens} in, {found.output_tokens} out")
+
+
+def run_signals(args: argparse.Namespace) -> None:
+    repo = get_repository(args.repo)
+    if repo is None:
+        sys.exit("There is no saved history. Run: archaeologist sync")
+    if args.file is None:
+        for issue in find_linked_issues(repo):
+            print(f"issue {issue.number}: {issue.title}")
+            print(f"    commits: {issue.commits}, pull requests: {issue.pull_requests}")
+        return
+    found = find_changed_together(repo, args.file)
+    if not found:
+        sys.exit(f"No files change together with {args.file}. Is it the full path?")
+    print(f"{args.file} was changed by {found[0].total} commits, together with:")
+    for file in found:
+        print(f"{file.share:5.0%}  {file.together:3}  {file.path}")
 
 
 def print_links(sources: list[Source]) -> None:

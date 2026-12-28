@@ -198,6 +198,14 @@ uv run --env-file .env archaeologist investigate --team --repo path/to/flask "Ho
 
 The critic can send an investigator back twice. If it is still not satisfied, the command prints what is not proved. The critic reads only the findings, so it can miss something that nobody has found. A question takes one or two minutes and about 100,000 input tokens, several times more than with one agent. Whether the answers are better has not been measured yet. These investigations are not saved to the `logs` folder.
 
+The state is saved to PostgreSQL after every role. If the investigation stops, for example because the limit of the subscription is used up, continue it with the ID that the command prints at the start. The work that is already done is not repeated:
+
+```bash
+uv run --env-file .env archaeologist investigate --continue 1a2b3c4d
+```
+
+Saved investigations are not deleted automatically. To delete all of them, run `DROP SCHEMA team CASCADE` in the database.
+
 The program does not check the quotes and the sources of these answers yet, so open the named records before you rely on them.
 
 ### Summarize commits

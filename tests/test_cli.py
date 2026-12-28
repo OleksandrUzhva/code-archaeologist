@@ -351,13 +351,27 @@ def test_team_shows_what_is_not_proved(monkeypatch, capsys, enough, warning):
         "input_tokens": 100000,
         "output_tokens": 9000,
     }
+    monkeypatch.setattr(cli, "create_id", lambda: "1a2b3c4d")
     monkeypatch.setattr(cli, "investigate_together", lambda *args: calls.append(args) or state)
+    monkeypatch.setattr(cli, "continue_investigation", lambda *args: calls.append(args) or state)
 
     run(monkeypatch, "investigate", "why?", "--team", "--repo", "/code")
 
-    assert calls == [("why?", "/code", "claude")]
-    printed = capsys.readouterr().out
-    assert printed == f"It is faster.\n{warning}\nTokens: 100000 in, 9000 out\n"
+    assert calls == [("why?", "/code", "claude", "1a2b3c4d")]
+    printed = capsys.readouterr()
+    assert printed.err == "If it stops, run: archaeologist investigate --continue 1a2b3c4d\n"
+    assert printed.out == f"It is faster.\n{warning}\nTokens: 100000 in, 9000 out\n"
+
+    run(monkeypatch, "investigate", "--continue", "1a2b3c4d")
+
+    assert calls[1:] == [("1a2b3c4d",)]
+    assert capsys.readouterr().out == printed.out
+
+
+@pytest.mark.parametrize("arguments", [[], ["why?", "--continue", "1a2b3c4d"]])
+def test_investigate_needs_either_a_question_or_an_id(monkeypatch, arguments):
+    with pytest.raises(SystemExit, match="Give either a question or --continue"):
+        run(monkeypatch, "investigate", *arguments)
 
 
 def test_signals_show_files_that_change_together(monkeypatch, capsys):

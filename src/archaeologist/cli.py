@@ -21,7 +21,13 @@ from archaeologist.search import WAYS, Filters, search, search_code
 from archaeologist.signals import find_changed_together, find_linked_issues
 from archaeologist.summarize import summarize_all
 from archaeologist.sync import sync
-from archaeologist.team import find_warning, investigate_together
+from archaeologist.team import (
+    State,
+    continue_investigation,
+    create_id,
+    find_warning,
+    investigate_together,
+)
 
 
 def main() -> None:
@@ -79,7 +85,7 @@ def main() -> None:
     command = commands.add_parser(
         "investigate", help="let the model follow git blame, commits, pull requests and issues"
     )
-    command.add_argument("question", help="question in any language, in quotes")
+    command.add_argument("question", nargs="?", help="question in any language, in quotes")
     command.add_argument("--repo", default=".", help="path to the git repository")
     command.add_argument(
         "--model",
@@ -91,6 +97,12 @@ def main() -> None:
         "--team",
         action="store_true",
         help="several agents with a critic instead of one, several times more expensive",
+    )
+    command.add_argument(
+        "--continue",
+        dest="saved_id",
+        metavar="ID",
+        help="continue a stopped investigation of the team, without a question",
     )
     command.set_defaults(run=run_investigate)
 
@@ -235,9 +247,15 @@ def run_ask(args: argparse.Namespace) -> None:
 
 
 def run_investigate(args: argparse.Namespace) -> None:
+    if (args.question is None) == (args.saved_id is None):
+        sys.exit("Give either a question or --continue with the ID of a stopped investigation")
     try:
-        if args.team:
-            show_team_answer(args)
+        if args.saved_id:
+            show_team_answer(continue_investigation(args.saved_id))
+        elif args.team:
+            id_ = create_id()
+            print(f"If it stops, run: archaeologist investigate --continue {id_}", file=sys.stderr)
+            show_team_answer(investigate_together(args.question, args.repo, args.model, id_))
         else:
             show_agent_answer(args)
     except ClaudeError as error:
@@ -261,8 +279,7 @@ def show_agent_answer(args: argparse.Namespace) -> None:
     print(f"\nTokens: {found.input_tokens} in, {found.output_tokens} out")
 
 
-def show_team_answer(args: argparse.Namespace) -> None:
-    state = investigate_together(args.question, args.repo, args.model)
+def show_team_answer(state: State) -> None:
     print(state["answer"])
     warning = find_warning(state)
     if warning:

@@ -1,20 +1,31 @@
 """Investigate a question with four roles: a planner, investigators, a critic and a writer."""
 
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from operator import add
 from pathlib import Path
 from typing import Annotated, TypedDict
+from uuid import uuid4
 
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
+from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
+from archaeologist import db
 from archaeologist.agent import investigate
-from archaeologist.llm import DEFAULT_MODEL, chat
+from archaeologist.llm import chat
 
 PROMPTS = Path(__file__).parent / "prompts"
 
 # Every return costs one more investigator, about 40 seconds and 50 000 tokens with Claude.
 MAX_RETURNS = 2
+
+SETUP_LOCK = 8135  # any number that nothing else in this database uses for a lock
+TRY_LOCK = "SELECT pg_try_advisory_lock(%s) AS locked"
 
 
 class State(TypedDict):
@@ -116,8 +127,11 @@ def choose_next(state: State) -> str:
     return "research_more"
 
 
-def build_team():
-    """Connect the roles. The order of work is described only here."""
+def build_team(saver: BaseCheckpointSaver | None = None):
+    """Connect the roles. The order of work is described only here.
+
+    With a saver the state is saved after every role, so a stopped investigation can continue.
+    """
     graph = StateGraph(State)
     for role in (plan, research, criticize, research_more, write):
         graph.add_node(role.__name__, role)
@@ -127,15 +141,64 @@ def build_team():
     graph.add_conditional_edges("criticize", choose_next, ["research_more", "write"])
     graph.add_edge("research_more", "criticize")
     graph.add_edge("write", END)
-    return graph.compile()
+    return graph.compile(checkpointer=saver)
 
 
-def investigate_together(question: str, path: str, model: str = DEFAULT_MODEL) -> State:
+@contextmanager
+def open_saver() -> Iterator[BaseCheckpointSaver]:
+    """Keep the saved states in our database, in a schema of their own.
+
+    The library creates and changes its tables itself, so they stay apart from our migrations.
+    """
+    with db.connect() as conn:
+        conn.autocommit = True  # a state must stay saved when the program stops later
+        conn.row_factory = dict_row
+        saver = PostgresSaver(conn)
+        # Two programs that start for the first time together must not create the tables twice.
+        # A plain pg_advisory_lock would block the index that the library creates meanwhile.
+        while not conn.execute(TRY_LOCK, [SETUP_LOCK]).fetchone()["locked"]:
+            time.sleep(0.1)
+        try:
+            conn.execute("CREATE SCHEMA IF NOT EXISTS team")
+            conn.execute("SET search_path TO team")
+            saver.setup()
+        finally:
+            conn.execute("SELECT pg_advisory_unlock(%s)", [SETUP_LOCK])
+        yield saver
+
+
+def create_id() -> str:
+    """Return a short name of an investigation, a person has to type it to continue."""
+    return uuid4().hex[:8]
+
+
+def investigate_together(question: str, path: str, model: str, id_: str) -> State:
     """Run the team and return the final state with the answer and the findings."""
-    # On a usual graphics card a second request only waits for the first and can time out.
-    limit = {"max_concurrency": 1} if model == "local" else None
-    start = {"question": question, "path": path, "model": model}
-    return build_team().invoke(start, limit)
+    # The person can continue from another folder.
+    start = {"question": question, "path": str(Path(path).resolve()), "model": model}
+    with open_saver() as saver:
+        return run(saver, id_, model, start)
+
+
+def continue_investigation(id_: str) -> State:
+    """Do only what is not done yet. A finished investigation returns its saved answer."""
+    with open_saver() as saver:
+        saved = build_team(saver).get_state({"configurable": {"thread_id": id_}})
+        if not saved.values:
+            raise ValueError(f"there is no saved investigation {id_}")
+        if not saved.next:
+            return saved.values
+        return run(saver, id_, saved.values["model"], None)
+
+
+def run(saver: BaseCheckpointSaver, id_: str, model: str, start: dict | None) -> State:
+    """Start the team, or continue from the last saved state when there is nothing to start with."""
+    config: dict = {"configurable": {"thread_id": id_}}
+    if model == "local":
+        # On a usual graphics card a second request only waits for the first and can time out.
+        config["max_concurrency"] = 1
+    # By default the state is saved in the background, and a sudden stop could lose it.
+    return build_team(saver).invoke(start, config, durability="sync")
 
 
 def find_warning(state: State) -> str | None:

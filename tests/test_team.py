@@ -2,11 +2,24 @@
 
 import json
 import threading
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 
 import pytest
+from langgraph.checkpoint.memory import InMemorySaver
 
 from archaeologist import team
 from archaeologist.agent import Investigation
+from archaeologist.claude import ClaudeError
+
+open_real_saver = team.open_saver
+
+
+@pytest.fixture(autouse=True)
+def memory(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Save the states in memory, only one test needs the database."""
+    saver = InMemorySaver()
+    monkeypatch.setattr(team, "open_saver", lambda: nullcontext(saver))
 
 
 @pytest.fixture
@@ -54,7 +67,7 @@ def fake_chat(monkeypatch: pytest.MonkeyPatch, *missing: str | None) -> list:
 def test_enough_findings_go_straight_to_the_writer(monkeypatch, calls) -> None:
     sent = fake_chat(monkeypatch, None)
 
-    state = team.investigate_together("Why?", "/flask", "local")
+    state = team.investigate_together("Why?", "/flask", "local", "id")
 
     assert state["answer"] == "It is faster."
     assert calls == ["follow the links", "search by topic"]
@@ -70,7 +83,7 @@ def test_enough_findings_go_straight_to_the_writer(monkeypatch, calls) -> None:
 def test_critic_checks_the_new_finding(monkeypatch, calls) -> None:
     sent = fake_chat(monkeypatch, "find the merged change", None)
 
-    state = team.investigate_together("Why?", "/flask", "local")
+    state = team.investigate_together("Why?", "/flask", "local", "id")
 
     assert calls == ["follow the links", "search by topic", "find the merged change"]
     assert [role for role, _ in sent] == ["Plan", "Review", "Review", "Explanation"]
@@ -83,7 +96,7 @@ def test_critic_checks_the_new_finding(monkeypatch, calls) -> None:
 def test_limit_stops_the_critic_and_the_person_knows_it(monkeypatch, calls) -> None:
     sent = fake_chat(monkeypatch, "first", "second", "the removal")
 
-    state = team.investigate_together("Why?", "/flask", "local")
+    state = team.investigate_together("Why?", "/flask", "local", "id")
 
     assert calls[2:] == ["first", "second"]
     assert state["answer"] == "It is faster."
@@ -97,7 +110,7 @@ def test_limit_stops_the_critic_and_the_person_knows_it(monkeypatch, calls) -> N
 def test_critic_without_a_task_does_not_send_anyone(monkeypatch, calls) -> None:
     fake_chat(monkeypatch, " ")
 
-    state = team.investigate_together("Why?", "/flask", "local")
+    state = team.investigate_together("Why?", "/flask", "local", "id")
 
     assert len(calls) == 2
     assert team.find_warning(state) == "the critic is not satisfied. Not proved: not specified"
@@ -106,7 +119,7 @@ def test_critic_without_a_task_does_not_send_anyone(monkeypatch, calls) -> None:
 def test_tokens_of_all_roles_are_counted(monkeypatch, calls) -> None:
     fake_chat(monkeypatch, "find the merged change", None)
 
-    state = team.investigate_together("Why?", "/flask", "local")
+    state = team.investigate_together("Why?", "/flask", "local", "id")
 
     assert (state["input_tokens"], state["output_tokens"]) == (3040, 304)
 
@@ -125,7 +138,7 @@ def test_investigators_work_at_the_same_time(monkeypatch) -> None:
 
     monkeypatch.setattr(team, "investigate", investigate)
 
-    state = team.investigate_together("Why?", "/flask", "claude")
+    state = team.investigate_together("Why?", "/flask", "claude", "id")
 
     # The order is the one of the tasks, not of the finish, so it does not change between runs.
     assert state["findings"] == [
@@ -147,4 +160,81 @@ def test_local_model_gets_one_task_at_a_time(monkeypatch) -> None:
 
     monkeypatch.setattr(team, "investigate", investigate)
 
-    assert len(team.investigate_together("Why?", "/flask", "local")["findings"]) == 2
+    assert len(team.investigate_together("Why?", "/flask", "local", "id")["findings"]) == 2
+
+
+def stop_the_critic_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The limit of the subscription ends on the critic and is back at the next request."""
+    chat, failures = team.chat, iter([ClaudeError("the limit is used up")])
+
+    def fail_once(system: str, user: str, schema: dict, model: str) -> dict:
+        if schema["title"] == "Review":
+            for error in failures:
+                raise error
+        return chat(system, user, schema, model)
+
+    monkeypatch.setattr(team, "chat", fail_once)
+
+
+def test_stopped_investigation_continues_from_the_critic(
+    monkeypatch, calls, empty_database: None
+) -> None:
+    monkeypatch.setattr(team, "open_saver", open_real_saver)
+    sent = fake_chat(monkeypatch, None)
+    stop_the_critic_once(monkeypatch)
+    with pytest.raises(ClaudeError):
+        team.investigate_together("Why?", "/flask", "local", "id")
+
+    state = team.continue_investigation("id")
+
+    assert state["answer"] == "It is faster."
+    # Neither the planner nor the investigators work for the second time.
+    assert [role for role, _ in sent] == ["Plan", "Review", "Explanation"]
+    assert len(calls) == 2
+    assert (state["input_tokens"], state["output_tokens"]) == (2030, 203)
+
+
+def test_finding_stays_when_the_other_investigator_fails(monkeypatch) -> None:
+    fake_chat(monkeypatch, None)
+    asked = []
+
+    def investigate(question: str, path: str, model: str) -> Investigation:
+        task = question.split(": ")[-1]
+        asked.append(task)
+        if task == "search by topic" and asked.count(task) == 1:
+            raise ClaudeError("the limit is used up")
+        return Investigation(task, True, 1000, 100)
+
+    monkeypatch.setattr(team, "investigate", investigate)
+    with pytest.raises(ClaudeError):
+        team.investigate_together("Why?", "/flask", "claude", "id")
+
+    state = team.continue_investigation("id")
+
+    assert sorted(asked) == ["follow the links", "search by topic", "search by topic"]
+    assert len(state["findings"]) == 2
+
+
+def test_finished_investigation_returns_the_saved_answer(monkeypatch, calls) -> None:
+    sent = fake_chat(monkeypatch, None)
+    first = team.investigate_together("Why?", "/flask", "local", "id")
+
+    assert team.continue_investigation("id") == first
+    assert len(sent) == 3
+
+
+def test_unknown_investigation_is_an_error() -> None:
+    with pytest.raises(ValueError, match="no saved investigation id"):
+        team.continue_investigation("id")
+
+
+def test_two_programs_can_start_together_for_the_first_time(empty_database: None) -> None:
+    together = threading.Barrier(4)
+
+    def start(_: int) -> None:
+        together.wait(timeout=10)
+        with open_real_saver() as saver:
+            saver.get_tuple({"configurable": {"thread_id": "id"}})
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(start, range(4)))

@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.postgres import PostgresSaver
+from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, Send, interrupt
 from psycopg.rows import dict_row
@@ -23,6 +24,19 @@ PROMPTS = Path(__file__).parent / "prompts"
 
 # Every return costs one more investigator, about 40 seconds and 50 000 tokens with Claude.
 MAX_RETURNS = 2
+
+# The progress names actions and not conclusions: the critic has not checked them yet.
+ACTIONS = {
+    "get_blame": "looks who changed line {line} of {file}",
+    "get_commit": "reads commit {sha}",
+    "get_pr": "reads PR {number}",
+    "get_issue": "reads issue {number}",
+    "follow_links": "looks what is linked to {record}",
+    "get_file_history": "looks at the history of {file}",
+    "read_file": "reads {file}",
+    "search_index": "searches for: {query}",
+}
+MAX_ACTION_CHARS = 150
 
 SETUP_LOCK = 8135  # any number that nothing else in this database uses for a lock
 TRY_LOCK = "SELECT pg_try_advisory_lock(%s) AS locked"
@@ -56,6 +70,7 @@ class Task(TypedDict):
     question: str
     path: str
     model: str
+    number: int  # tells apart investigators that work at the same time
     task: str
 
 
@@ -69,6 +84,21 @@ class Request(TypedDict):
 
 # Gets the request and returns True to search more, or False to answer from what is found.
 Decide = Callable[[Request], bool]
+# Gets one line about the progress as soon as something happens.
+Report = Callable[[str], None]
+
+
+class StepReporter:
+    """Takes the place of the log of an investigator and shows its steps to the person."""
+
+    def __init__(self, number: int) -> None:
+        self.number = number
+
+    def write(self, event: str, **details) -> None:
+        if event == "tool":
+            text = describe_action(details["name"], details["arguments"])
+            failed = " (failed)" if details["result"].startswith("Error:") else ""
+            tell(f"[{self.number}] {text}{failed}")
 
 
 class Plan(BaseModel):
@@ -90,20 +120,27 @@ class Explanation(BaseModel):
 
 def plan(state: State) -> dict:
     """Split the question into tasks for the investigators."""
+    tell("planner: splits the question into tasks")
     text = f"Question: {state['question']}"
     form, tokens = ask("plan_investigation.md", text, Plan, state["model"])
+    for number, task in enumerate(form.tasks, start=1):
+        tell(f"[{number}] gets the task: {task}")
     return {"tasks": form.tasks, **tokens}
 
 
 def assign(state: State) -> list[Send]:
     """Start an investigator for every task at the same time, the critic waits for all."""
-    return [Send("research", make_task(state, task)) for task in state["tasks"]]
+    return [
+        Send("research", make_task(state, number, task))
+        for number, task in enumerate(state["tasks"], start=1)
+    ]
 
 
 def research(task: Task) -> dict:
     """Do one task and return one finding, together with the task that it has to fulfil."""
     question = f"Main question: {task['question']}\nYour part of the work: {task['task']}"
-    found = investigate(question, task["path"], task["model"])
+    found = investigate(question, task["path"], task["model"], StepReporter(task["number"]))
+    tell(f"[{task['number']}] has finished, the critic has not checked it yet")
     return {
         "findings": [f"Task: {task['task']}\nFinding: {found.answer}"],
         "input_tokens": found.input_tokens,
@@ -113,7 +150,9 @@ def research(task: Task) -> dict:
 
 def criticize(state: State) -> dict:
     """Decide whether the findings are enough and name what is missing."""
+    tell("critic: checks the findings")
     form, tokens = ask("check_findings.md", describe(state), Review, state["model"])
+    tell("critic: enough" if form.enough else "critic: not enough")
     return {"enough": form.enough, "found": form.found, "missing": form.missing, **tokens}
 
 
@@ -128,11 +167,14 @@ def ask_person(state: State) -> dict:
 
 def research_more(state: State) -> dict:
     """Do the task of the critic."""
-    return {"returns": 1, **research(make_task(state, state["missing"]))}
+    number = len(state["findings"]) + 1
+    tell(f"[{number}] gets the task: {state['missing']}")
+    return {"returns": 1, **research(make_task(state, number, state["missing"]))}
 
 
 def write(state: State) -> dict:
     """Write the answer from all the findings, also when the critic is not satisfied."""
+    tell("writer: writes the answer")
     text = describe(state)
     if not state["enough"]:
         text += f"\n\nNot proved: {state['missing']}"
@@ -206,17 +248,28 @@ def always_agree(request: Request) -> bool:
     return True
 
 
+def keep_silent(line: str) -> None:
+    """Report nothing, for scripts."""
+
+
 def investigate_together(
-    question: str, path: str, model: str, id_: str, decide: Decide = always_agree
+    question: str,
+    path: str,
+    model: str,
+    id_: str,
+    decide: Decide = always_agree,
+    report: Report = keep_silent,
 ) -> State:
     """Run the team and return the final state with the answer and the findings."""
     # The person can continue from another folder.
     start = {"question": question, "path": str(Path(path).resolve()), "model": model}
     with open_saver() as saver:
-        return run(saver, id_, model, start, decide)
+        return run(saver, id_, model, start, decide, report)
 
 
-def continue_investigation(id_: str, decide: Decide = always_agree) -> State:
+def continue_investigation(
+    id_: str, decide: Decide = always_agree, report: Report = keep_silent
+) -> State:
     """Do only what is not done yet. A finished investigation returns its saved answer."""
     with open_saver() as saver:
         saved = build_team(saver).get_state({"configurable": {"thread_id": id_}})
@@ -224,11 +277,16 @@ def continue_investigation(id_: str, decide: Decide = always_agree) -> State:
             raise ValueError(f"there is no saved investigation {id_}")
         if not saved.next:
             return saved.values
-        return run(saver, id_, saved.values["model"], None, decide)
+        return run(saver, id_, saved.values["model"], None, decide, report)
 
 
 def run(
-    saver: BaseCheckpointSaver, id_: str, model: str, start: dict | Command | None, decide: Decide
+    saver: BaseCheckpointSaver,
+    id_: str,
+    model: str,
+    start: dict | Command | None,
+    decide: Decide,
+    report: Report,
 ) -> State:
     """Start the team, or continue from the last saved state when there is nothing to start with."""
     config: dict = {"configurable": {"thread_id": id_}}
@@ -237,12 +295,18 @@ def run(
         config["max_concurrency"] = 1
     team = build_team(saver)
     while True:
+        request = None
         # By default the state is saved in the background, and a sudden stop could lose it.
-        state = team.invoke(start, config, durability="sync")
-        if "__interrupt__" not in state:
-            return state
+        events = team.stream(start, config, stream_mode=["custom", "updates"], durability="sync")
+        for mode, event in events:
+            if mode == "custom":
+                report(event)
+            elif "__interrupt__" in event:
+                request = event["__interrupt__"][0].value
+        if request is None:
+            return team.get_state(config).values
         # The pause is already saved: without a decision the program can stop here.
-        start = Command(resume=decide(state["__interrupt__"][0].value))
+        start = Command(resume=decide(request))
 
 
 def find_warning(state: State) -> str | None:
@@ -257,8 +321,31 @@ def find_warning(state: State) -> str | None:
     return f"{reason}. Not proved: {state['missing'].strip() or 'not specified'}"
 
 
-def make_task(state: State, task: str) -> Task:
-    return Task(question=state["question"], path=state["path"], model=state["model"], task=task)
+def make_task(state: State, number: int, task: str) -> Task:
+    return Task(
+        question=state["question"],
+        path=state["path"],
+        model=state["model"],
+        number=number,
+        task=task,
+    )
+
+
+def tell(line: str) -> None:
+    """Send one line about the progress to whoever runs the team."""
+    line = " ".join(line.split())
+    # The text of a model can have invisible characters that control the terminal.
+    get_stream_writer()("".join(char for char in line if char.isprintable()))
+
+
+def describe_action(tool: str, arguments: dict) -> str:
+    """Say in words what the investigator does."""
+    try:
+        text = ACTIONS[tool].format(**arguments)
+    # The model can name a tool or arguments that do not exist.
+    except KeyError:
+        text = f"uses {tool}"
+    return text[:MAX_ACTION_CHARS]
 
 
 def describe(state: State) -> str:

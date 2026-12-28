@@ -352,19 +352,20 @@ def test_team_shows_what_is_not_proved(monkeypatch, capsys, enough, warning):
         "output_tokens": 9000,
     }
     monkeypatch.setattr(cli, "create_id", lambda: "1a2b3c4d")
+    monkeypatch.setattr(cli, "create_reporter", lambda: print)
     monkeypatch.setattr(cli, "investigate_together", lambda *args: calls.append(args) or state)
     monkeypatch.setattr(cli, "continue_investigation", lambda *args: calls.append(args) or state)
 
     run(monkeypatch, "investigate", "why?", "--team", "--repo", "/code")
 
-    assert calls == [("why?", "/code", "claude", "1a2b3c4d", cli.ask_to_search_more)]
+    assert calls == [("why?", "/code", "claude", "1a2b3c4d", cli.ask_to_search_more, print)]
     printed = capsys.readouterr()
     assert printed.err == "If it stops, run: archaeologist investigate --continue 1a2b3c4d\n"
     assert printed.out == f"It is faster.\n{warning}\nTokens: 100000 in, 9000 out\n"
 
     run(monkeypatch, "investigate", "--continue", "1a2b3c4d", "--yes")
 
-    assert calls[1:] == [("1a2b3c4d", cli.always_agree)]
+    assert calls[1:] == [("1a2b3c4d", cli.always_agree, print)]
     assert capsys.readouterr().out == printed.out
 
 
@@ -381,6 +382,16 @@ def test_only_a_clear_yes_allows_one_more_search(monkeypatch, capsys, typed, dec
     assert "Question: Why?" in shown
     assert "Already found: PR 5 is merged" in shown
     assert "Missing: the removal" in shown
+
+
+def test_progress_is_apart_from_the_answer(capsys):
+    cli.create_reporter()("[1] reads PR 5")
+
+    printed = capsys.readouterr()
+    assert printed.out == ""
+    assert printed.err == (
+        "Work in progress, the answer comes at the end:\n   0s  [1] reads PR 5\n"
+    )
 
 
 def test_without_a_keyboard_the_team_waits(monkeypatch):

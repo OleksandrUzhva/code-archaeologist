@@ -2,6 +2,8 @@
 
 import argparse
 import sys
+import time
+from collections.abc import Callable
 from datetime import date
 
 import httpx2
@@ -259,12 +261,14 @@ def run_investigate(args: argparse.Namespace) -> None:
     decide = always_agree if args.yes else ask_to_search_more
     try:
         if args.saved_id:
-            show_team_answer(continue_investigation(args.saved_id, decide))
+            show_team_answer(continue_investigation(args.saved_id, decide, create_reporter()))
         elif args.team:
             id_ = create_id()
             print(f"If it stops, run: archaeologist investigate --continue {id_}", file=sys.stderr)
             show_team_answer(
-                investigate_together(args.question, args.repo, args.model, id_, decide)
+                investigate_together(
+                    args.question, args.repo, args.model, id_, decide, create_reporter()
+                )
             )
         else:
             show_agent_answer(args)
@@ -290,6 +294,17 @@ def show_agent_answer(args: argparse.Namespace) -> None:
     if not found.complete:
         print("\nWARNING: a limit stopped the investigation, the answer can be incomplete")
     print(f"\nTokens: {found.input_tokens} in, {found.output_tokens} out")
+
+
+def create_reporter() -> Callable[[str], None]:
+    """Show the progress apart from the answer, so that the answer can be saved to a file."""
+    started = time.monotonic()
+    print("Work in progress, the answer comes at the end:", file=sys.stderr)
+
+    def report(line: str) -> None:
+        print(f"{time.monotonic() - started:4.0f}s  {line}", file=sys.stderr, flush=True)
+
+    return report
 
 
 def ask_to_search_more(request: Request) -> bool:

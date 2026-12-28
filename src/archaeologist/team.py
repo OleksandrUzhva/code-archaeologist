@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Annotated, TypedDict
 
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Send
 from pydantic import BaseModel, Field
 
 from archaeologist.agent import investigate
@@ -32,6 +33,15 @@ class State(TypedDict):
     output_tokens: Annotated[int, add]
 
 
+class Task(TypedDict):
+    """What one investigator gets. It does not see the work of the others."""
+
+    question: str
+    path: str
+    model: str
+    task: str
+
+
 class Plan(BaseModel):
     tasks: list[str] = Field(min_length=1, max_length=2)
 
@@ -55,9 +65,20 @@ def plan(state: State) -> dict:
     return {"tasks": form.tasks, **tokens}
 
 
-def research(state: State) -> dict:
-    """Do the tasks of the planner one after another."""
-    return run_tasks(state, state["tasks"])
+def assign(state: State) -> list[Send]:
+    """Start an investigator for every task at the same time, the critic waits for all."""
+    return [Send("research", make_task(state, task)) for task in state["tasks"]]
+
+
+def research(task: Task) -> dict:
+    """Do one task and return one finding."""
+    question = f"Main question: {task['question']}\nYour part of the work: {task['task']}"
+    found = investigate(question, task["path"], task["model"])
+    return {
+        "findings": [found.answer],
+        "input_tokens": found.input_tokens,
+        "output_tokens": found.output_tokens,
+    }
 
 
 def criticize(state: State) -> dict:
@@ -68,7 +89,7 @@ def criticize(state: State) -> dict:
 
 def research_more(state: State) -> dict:
     """Do the task of the critic."""
-    return run_tasks(state, [state["missing"]])
+    return research(make_task(state, state["missing"]))
 
 
 def write(state: State) -> dict:
@@ -91,7 +112,7 @@ def build_team():
     for role in (plan, research, criticize, research_more, write):
         graph.add_node(role.__name__, role)
     graph.add_edge(START, "plan")
-    graph.add_edge("plan", "research")
+    graph.add_conditional_edges("plan", assign, ["research"])
     graph.add_edge("research", "criticize")
     graph.add_conditional_edges("criticize", choose_next, ["research_more", "write"])
     graph.add_edge("research_more", "write")
@@ -101,23 +122,14 @@ def build_team():
 
 def investigate_together(question: str, path: str, model: str = DEFAULT_MODEL) -> State:
     """Run the team and return the final state with the answer and the findings."""
-    return build_team().invoke({"question": question, "path": path, "model": model})
+    # On a usual graphics card a second request only waits for the first and can time out.
+    limit = {"max_concurrency": 1} if model == "local" else None
+    start = {"question": question, "path": path, "model": model}
+    return build_team().invoke(start, limit)
 
 
-def run_tasks(state: State, tasks: list[str]) -> dict:
-    found = [
-        investigate(
-            f"Main question: {state['question']}\nYour part of the work: {task}",
-            state["path"],
-            state["model"],
-        )
-        for task in tasks
-    ]
-    return {
-        "findings": [one.answer for one in found],
-        "input_tokens": sum(one.input_tokens for one in found),
-        "output_tokens": sum(one.output_tokens for one in found),
-    }
+def make_task(state: State, task: str) -> Task:
+    return Task(question=state["question"], path=state["path"], model=state["model"], task=task)
 
 
 def describe(state: State) -> str:

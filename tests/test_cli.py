@@ -334,6 +334,32 @@ def test_investigate_explains_failures(monkeypatch, error, message):
         run(monkeypatch, "investigate", "why?")
 
 
+@pytest.mark.parametrize(
+    ("enough", "warning"),
+    [
+        (True, ""),
+        (False, "\nWARNING: the critic is not satisfied. Not proved: the removal\n"),
+    ],
+)
+def test_team_shows_what_is_not_proved(monkeypatch, capsys, enough, warning):
+    calls = []
+    state = {
+        "answer": "It is faster.",
+        "enough": enough,
+        "missing": "the removal",
+        "returns": 0,
+        "input_tokens": 100000,
+        "output_tokens": 9000,
+    }
+    monkeypatch.setattr(cli, "investigate_together", lambda *args: calls.append(args) or state)
+
+    run(monkeypatch, "investigate", "why?", "--team", "--repo", "/code")
+
+    assert calls == [("why?", "/code", "claude")]
+    printed = capsys.readouterr().out
+    assert printed == f"It is faster.\n{warning}\nTokens: 100000 in, 9000 out\n"
+
+
 def test_signals_show_files_that_change_together(monkeypatch, capsys):
     monkeypatch.setattr(
         cli, "find_changed_together", lambda repo, path: [Companion("test_app.py", 3, 4)]

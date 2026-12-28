@@ -21,6 +21,7 @@ from archaeologist.search import WAYS, Filters, search, search_code
 from archaeologist.signals import find_changed_together, find_linked_issues
 from archaeologist.summarize import summarize_all
 from archaeologist.sync import sync
+from archaeologist.team import find_warning, investigate_together
 
 
 def main() -> None:
@@ -85,6 +86,11 @@ def main() -> None:
         choices=MODELS,
         default=DEFAULT_MODEL,
         help="Claude with your subscription (default) or the local model",
+    )
+    command.add_argument(
+        "--team",
+        action="store_true",
+        help="several agents with a critic instead of one, several times more expensive",
     )
     command.set_defaults(run=run_investigate)
 
@@ -229,10 +235,11 @@ def run_ask(args: argparse.Namespace) -> None:
 
 
 def run_investigate(args: argparse.Namespace) -> None:
-    log = create_log()
-    print(f"Log: {log.path}", file=sys.stderr)
     try:
-        found = investigate(args.question, args.repo, args.model, log)
+        if args.team:
+            show_team_answer(args)
+        else:
+            show_agent_answer(args)
     except ClaudeError as error:
         sys.exit(
             f"Claude is unavailable: {error}. "
@@ -242,10 +249,25 @@ def run_investigate(args: argparse.Namespace) -> None:
         sys.exit(f"The model is unavailable: {error}")
     except (AgentError, ValueError) as error:
         sys.exit(f"The investigation failed: {error}")
+
+
+def show_agent_answer(args: argparse.Namespace) -> None:
+    log = create_log()
+    print(f"Log: {log.path}", file=sys.stderr)
+    found = investigate(args.question, args.repo, args.model, log)
     print(found.answer)
     if not found.complete:
         print("\nWARNING: a limit stopped the investigation, the answer can be incomplete")
     print(f"\nTokens: {found.input_tokens} in, {found.output_tokens} out")
+
+
+def show_team_answer(args: argparse.Namespace) -> None:
+    state = investigate_together(args.question, args.repo, args.model)
+    print(state["answer"])
+    warning = find_warning(state)
+    if warning:
+        print(f"\nWARNING: {warning}")
+    print(f"\nTokens: {state['input_tokens']} in, {state['output_tokens']} out")
 
 
 def run_signals(args: argparse.Namespace) -> None:

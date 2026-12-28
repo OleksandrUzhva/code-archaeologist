@@ -188,6 +188,16 @@ With the default `--model claude` every step is a separate request within the li
 
 Every investigation is saved to its own file in the `logs` folder: the question, what the model asked for, what the tools returned, tokens, time and the answer or the failure. Read it to find out why an answer is wrong. The files contain texts and code of the repository, so git ignores them.
 
+### Investigate with a team
+
+An experiment: the same tools, but the work is divided between four roles. A planner splits the question into one or two tasks, investigators do them at the same time, a critic checks whether the findings are enough, and a writer answers from the findings.
+
+```bash
+uv run --env-file .env archaeologist investigate --team --repo path/to/flask "How did the story of issue 1135 end?"
+```
+
+The critic can send an investigator back twice. If it is still not satisfied, the command prints what is not proved. The critic reads only the findings, so it can miss something that nobody has found. A question takes one or two minutes and about 100,000 input tokens, several times more than with one agent. Whether the answers are better has not been measured yet. These investigations are not saved to the `logs` folder.
+
 The program does not check the quotes and the sources of these answers yet, so open the named records before you rely on them.
 
 ### Summarize commits

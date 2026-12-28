@@ -13,6 +13,9 @@ from archaeologist.llm import DEFAULT_MODEL, chat
 
 PROMPTS = Path(__file__).parent / "prompts"
 
+# Every return costs one more investigator, about 40 seconds and 50 000 tokens with Claude.
+MAX_RETURNS = 2
+
 
 class State(TypedDict):
     """Everything the roles share. A role reads it and returns only what it changes.
@@ -28,6 +31,7 @@ class State(TypedDict):
     findings: Annotated[list[str], add]
     enough: bool
     missing: str
+    returns: Annotated[int, add]  # how many times the critic asked for one more search
     answer: str
     input_tokens: Annotated[int, add]
     output_tokens: Annotated[int, add]
@@ -71,11 +75,11 @@ def assign(state: State) -> list[Send]:
 
 
 def research(task: Task) -> dict:
-    """Do one task and return one finding."""
+    """Do one task and return one finding, together with the task that it has to fulfil."""
     question = f"Main question: {task['question']}\nYour part of the work: {task['task']}"
     found = investigate(question, task["path"], task["model"])
     return {
-        "findings": [found.answer],
+        "findings": [f"Task: {task['task']}\nFinding: {found.answer}"],
         "input_tokens": found.input_tokens,
         "output_tokens": found.output_tokens,
     }
@@ -89,12 +93,15 @@ def criticize(state: State) -> dict:
 
 def research_more(state: State) -> dict:
     """Do the task of the critic."""
-    return research(make_task(state, state["missing"]))
+    return {"returns": 1, **research(make_task(state, state["missing"]))}
 
 
 def write(state: State) -> dict:
-    """Write the answer from all the findings."""
-    form, tokens = ask("write_explanation.md", describe(state), Explanation, state["model"])
+    """Write the answer from all the findings, also when the critic is not satisfied."""
+    text = describe(state)
+    if not state["enough"]:
+        text += f"\n\nNot proved: {state['missing']}"
+    form, tokens = ask("write_explanation.md", text, Explanation, state["model"])
     return {"answer": form.answer, **tokens}
 
 
@@ -102,6 +109,9 @@ def choose_next(state: State) -> str:
     """Choose the role after the critic."""
     # Without a task an investigator would have nothing to look for.
     if state["enough"] or not state["missing"].strip():
+        return "write"
+    # The critic could ask for more forever, when the history has no answer.
+    if state["returns"] >= MAX_RETURNS:
         return "write"
     return "research_more"
 
@@ -115,7 +125,7 @@ def build_team():
     graph.add_conditional_edges("plan", assign, ["research"])
     graph.add_edge("research", "criticize")
     graph.add_conditional_edges("criticize", choose_next, ["research_more", "write"])
-    graph.add_edge("research_more", "write")
+    graph.add_edge("research_more", "criticize")
     graph.add_edge("write", END)
     return graph.compile()
 
@@ -126,6 +136,16 @@ def investigate_together(question: str, path: str, model: str = DEFAULT_MODEL) -
     limit = {"max_concurrency": 1} if model == "local" else None
     start = {"question": question, "path": path, "model": model}
     return build_team().invoke(start, limit)
+
+
+def find_warning(state: State) -> str | None:
+    """Explain why the answer can be incomplete, None means that the critic is satisfied."""
+    if state["enough"]:
+        return None
+    reason = "the critic is not satisfied"
+    if state["returns"] >= MAX_RETURNS:
+        reason += f", and the limit of {MAX_RETURNS} additional searches is reached"
+    return f"{reason}. Not proved: {state['missing'].strip() or 'not specified'}"
 
 
 def make_task(state: State, task: str) -> Task:

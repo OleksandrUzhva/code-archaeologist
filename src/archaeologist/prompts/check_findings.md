@@ -12,6 +12,9 @@ the question, without guesses.
 Compare the findings only with the question. Do not ask for details that nobody asked about.
 A well supported conclusion that the history has no answer is also enough.
 
+Say in one or two sentences what the findings already prove, with the numbers of the records. A person
+reads it to decide whether to pay for one more search. Write in the language of the question.
+
 When something is missing, write one concrete task: what to find and why the present
 findings do not prove it. Do not repeat a task that is already done: suggest another way to search.
 When everything is enough, leave the task empty.

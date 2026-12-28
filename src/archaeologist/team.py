@@ -1,7 +1,7 @@
 """Investigate a question with four roles: a planner, investigators, a critic and a writer."""
 
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from operator import add
 from pathlib import Path
@@ -11,7 +11,7 @@ from uuid import uuid4
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph import END, START, StateGraph
-from langgraph.types import Send
+from langgraph.types import Command, Send, interrupt
 from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
@@ -41,7 +41,9 @@ class State(TypedDict):
     tasks: list[str]
     findings: Annotated[list[str], add]
     enough: bool
+    found: str
     missing: str
+    allowed: bool  # whether the person agreed to one more search
     returns: Annotated[int, add]  # how many times the critic asked for one more search
     answer: str
     input_tokens: Annotated[int, add]
@@ -57,6 +59,18 @@ class Task(TypedDict):
     task: str
 
 
+class Request(TypedDict):
+    """What the person has to know to decide about one more search."""
+
+    question: str
+    found: str
+    missing: str
+
+
+# Gets the request and returns True to search more, or False to answer from what is found.
+Decide = Callable[[Request], bool]
+
+
 class Plan(BaseModel):
     tasks: list[str] = Field(min_length=1, max_length=2)
 
@@ -65,6 +79,7 @@ class Review(BaseModel):
     """The model first explains the decision and then makes it."""
 
     reason: str
+    found: str
     enough: bool
     missing: str
 
@@ -99,7 +114,16 @@ def research(task: Task) -> dict:
 def criticize(state: State) -> dict:
     """Decide whether the findings are enough and name what is missing."""
     form, tokens = ask("check_findings.md", describe(state), Review, state["model"])
-    return {"enough": form.enough, "missing": form.missing, **tokens}
+    return {"enough": form.enough, "found": form.found, "missing": form.missing, **tokens}
+
+
+def ask_person(state: State) -> dict:
+    """Stop until a person decides whether one more search is worth its price.
+
+    After the decision this function starts from the beginning, so it must not do anything else.
+    """
+    request = Request(question=state["question"], found=state["found"], missing=state["missing"])
+    return {"allowed": interrupt(request)}
 
 
 def research_more(state: State) -> dict:
@@ -124,7 +148,11 @@ def choose_next(state: State) -> str:
     # The critic could ask for more forever, when the history has no answer.
     if state["returns"] >= MAX_RETURNS:
         return "write"
-    return "research_more"
+    return "ask_person"
+
+
+def follow_the_decision(state: State) -> str:
+    return "research_more" if state["allowed"] else "write"
 
 
 def build_team(saver: BaseCheckpointSaver | None = None):
@@ -133,12 +161,13 @@ def build_team(saver: BaseCheckpointSaver | None = None):
     With a saver the state is saved after every role, so a stopped investigation can continue.
     """
     graph = StateGraph(State)
-    for role in (plan, research, criticize, research_more, write):
+    for role in (plan, research, criticize, ask_person, research_more, write):
         graph.add_node(role.__name__, role)
     graph.add_edge(START, "plan")
     graph.add_conditional_edges("plan", assign, ["research"])
     graph.add_edge("research", "criticize")
-    graph.add_conditional_edges("criticize", choose_next, ["research_more", "write"])
+    graph.add_conditional_edges("criticize", choose_next, ["ask_person", "write"])
+    graph.add_conditional_edges("ask_person", follow_the_decision, ["research_more", "write"])
     graph.add_edge("research_more", "criticize")
     graph.add_edge("write", END)
     return graph.compile(checkpointer=saver)
@@ -172,15 +201,22 @@ def create_id() -> str:
     return uuid4().hex[:8]
 
 
-def investigate_together(question: str, path: str, model: str, id_: str) -> State:
+def always_agree(request: Request) -> bool:
+    """Decide for scripts, where nobody can answer."""
+    return True
+
+
+def investigate_together(
+    question: str, path: str, model: str, id_: str, decide: Decide = always_agree
+) -> State:
     """Run the team and return the final state with the answer and the findings."""
     # The person can continue from another folder.
     start = {"question": question, "path": str(Path(path).resolve()), "model": model}
     with open_saver() as saver:
-        return run(saver, id_, model, start)
+        return run(saver, id_, model, start, decide)
 
 
-def continue_investigation(id_: str) -> State:
+def continue_investigation(id_: str, decide: Decide = always_agree) -> State:
     """Do only what is not done yet. A finished investigation returns its saved answer."""
     with open_saver() as saver:
         saved = build_team(saver).get_state({"configurable": {"thread_id": id_}})
@@ -188,17 +224,25 @@ def continue_investigation(id_: str) -> State:
             raise ValueError(f"there is no saved investigation {id_}")
         if not saved.next:
             return saved.values
-        return run(saver, id_, saved.values["model"], None)
+        return run(saver, id_, saved.values["model"], None, decide)
 
 
-def run(saver: BaseCheckpointSaver, id_: str, model: str, start: dict | None) -> State:
+def run(
+    saver: BaseCheckpointSaver, id_: str, model: str, start: dict | Command | None, decide: Decide
+) -> State:
     """Start the team, or continue from the last saved state when there is nothing to start with."""
     config: dict = {"configurable": {"thread_id": id_}}
     if model == "local":
         # On a usual graphics card a second request only waits for the first and can time out.
         config["max_concurrency"] = 1
-    # By default the state is saved in the background, and a sudden stop could lose it.
-    return build_team(saver).invoke(start, config, durability="sync")
+    team = build_team(saver)
+    while True:
+        # By default the state is saved in the background, and a sudden stop could lose it.
+        state = team.invoke(start, config, durability="sync")
+        if "__interrupt__" not in state:
+            return state
+        # The pause is already saved: without a decision the program can stop here.
+        start = Command(resume=decide(state["__interrupt__"][0].value))
 
 
 def find_warning(state: State) -> str | None:
@@ -206,7 +250,9 @@ def find_warning(state: State) -> str | None:
     if state["enough"]:
         return None
     reason = "the critic is not satisfied"
-    if state["returns"] >= MAX_RETURNS:
+    if state.get("allowed") is False:
+        reason += ", and you declined one more search"
+    elif state["returns"] >= MAX_RETURNS:
         reason += f", and the limit of {MAX_RETURNS} additional searches is reached"
     return f"{reason}. Not proved: {state['missing'].strip() or 'not specified'}"
 

@@ -22,7 +22,9 @@ from archaeologist.signals import find_changed_together, find_linked_issues
 from archaeologist.summarize import summarize_all
 from archaeologist.sync import sync
 from archaeologist.team import (
+    Request,
     State,
+    always_agree,
     continue_investigation,
     create_id,
     find_warning,
@@ -103,6 +105,11 @@ def main() -> None:
         dest="saved_id",
         metavar="ID",
         help="continue a stopped investigation of the team, without a question",
+    )
+    command.add_argument(
+        "--yes",
+        action="store_true",
+        help="let the team search more without asking you, for scripts",
     )
     command.set_defaults(run=run_investigate)
 
@@ -249,13 +256,16 @@ def run_ask(args: argparse.Namespace) -> None:
 def run_investigate(args: argparse.Namespace) -> None:
     if (args.question is None) == (args.saved_id is None):
         sys.exit("Give either a question or --continue with the ID of a stopped investigation")
+    decide = always_agree if args.yes else ask_to_search_more
     try:
         if args.saved_id:
-            show_team_answer(continue_investigation(args.saved_id))
+            show_team_answer(continue_investigation(args.saved_id, decide))
         elif args.team:
             id_ = create_id()
             print(f"If it stops, run: archaeologist investigate --continue {id_}", file=sys.stderr)
-            show_team_answer(investigate_together(args.question, args.repo, args.model, id_))
+            show_team_answer(
+                investigate_together(args.question, args.repo, args.model, id_, decide)
+            )
         else:
             show_agent_answer(args)
     except ClaudeError as error:
@@ -267,6 +277,9 @@ def run_investigate(args: argparse.Namespace) -> None:
         sys.exit(f"The model is unavailable: {error}")
     except (AgentError, ValueError) as error:
         sys.exit(f"The investigation failed: {error}")
+    except EOFError:
+        # There is no keyboard, for example in a script. The pause is saved.
+        sys.exit("The team waits for your decision. Use --continue with the ID, or add --yes")
 
 
 def show_agent_answer(args: argparse.Namespace) -> None:
@@ -277,6 +290,23 @@ def show_agent_answer(args: argparse.Namespace) -> None:
     if not found.complete:
         print("\nWARNING: a limit stopped the investigation, the answer can be incomplete")
     print(f"\nTokens: {found.input_tokens} in, {found.output_tokens} out")
+
+
+def ask_to_search_more(request: Request) -> bool:
+    """Show what is known, so that the person does not decide blindly."""
+    print(
+        f"\nThe critic asks for one more search.\n\n"
+        f"Question: {request['question']}\n\n"
+        f"Already found: {request['found']}\n\n"
+        f"Missing: {request['missing']}\n\n"
+        "With Claude it takes up to a minute and about 45,000 tokens.\n"
+        "Search more? [y/N] ",
+        end="",
+        file=sys.stderr,
+        flush=True,
+    )
+    # Only a clear yes spends the tokens.
+    return input().strip().lower() in ("y", "yes")
 
 
 def show_team_answer(state: State) -> None:

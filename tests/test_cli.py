@@ -357,15 +357,40 @@ def test_team_shows_what_is_not_proved(monkeypatch, capsys, enough, warning):
 
     run(monkeypatch, "investigate", "why?", "--team", "--repo", "/code")
 
-    assert calls == [("why?", "/code", "claude", "1a2b3c4d")]
+    assert calls == [("why?", "/code", "claude", "1a2b3c4d", cli.ask_to_search_more)]
     printed = capsys.readouterr()
     assert printed.err == "If it stops, run: archaeologist investigate --continue 1a2b3c4d\n"
     assert printed.out == f"It is faster.\n{warning}\nTokens: 100000 in, 9000 out\n"
 
-    run(monkeypatch, "investigate", "--continue", "1a2b3c4d")
+    run(monkeypatch, "investigate", "--continue", "1a2b3c4d", "--yes")
 
-    assert calls[1:] == [("1a2b3c4d",)]
+    assert calls[1:] == [("1a2b3c4d", cli.always_agree)]
     assert capsys.readouterr().out == printed.out
+
+
+@pytest.mark.parametrize(
+    ("typed", "decision"), [("y", True), (" YES ", True), ("n", False), ("", False)]
+)
+def test_only_a_clear_yes_allows_one_more_search(monkeypatch, capsys, typed, decision):
+    monkeypatch.setattr("builtins.input", lambda: typed)
+    request = {"question": "Why?", "found": "PR 5 is merged", "missing": "the removal"}
+
+    assert cli.ask_to_search_more(request) is decision
+
+    shown = capsys.readouterr().err
+    assert "Question: Why?" in shown
+    assert "Already found: PR 5 is merged" in shown
+    assert "Missing: the removal" in shown
+
+
+def test_without_a_keyboard_the_team_waits(monkeypatch):
+    def fail(*args):
+        raise EOFError
+
+    monkeypatch.setattr(cli, "investigate_together", fail)
+
+    with pytest.raises(SystemExit, match="waits for your decision.*--continue.*--yes"):
+        run(monkeypatch, "investigate", "why?", "--team")
 
 
 @pytest.mark.parametrize("arguments", [[], ["why?", "--continue", "1a2b3c4d"]])

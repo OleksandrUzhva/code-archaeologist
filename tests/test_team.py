@@ -49,7 +49,12 @@ def fake_chat(monkeypatch: pytest.MonkeyPatch, *missing: str | None) -> list:
     def reply(role: str) -> dict:
         if role == "Review":
             task = next(decisions)
-            return {"reason": "Because.", "enough": task is None, "missing": task or ""}
+            return {
+                "reason": "Because.",
+                "found": "PR 5",
+                "enough": task is None,
+                "missing": task or "",
+            }
         return {
             "Plan": {"tasks": ["follow the links", "search by topic"]},
             "Explanation": {"answer": "It is faster."},
@@ -238,3 +243,52 @@ def test_two_programs_can_start_together_for_the_first_time(empty_database: None
 
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(start, range(4)))
+
+
+def test_person_sees_the_request_and_can_decline(monkeypatch, calls) -> None:
+    sent = fake_chat(monkeypatch, "find the merged change")
+    requests = []
+
+    def decline(request: team.Request) -> bool:
+        requests.append(request)
+        return False
+
+    state = team.investigate_together("Why?", "/flask", "local", "id", decline)
+
+    assert requests == [{"question": "Why?", "found": "PR 5", "missing": "find the merged change"}]
+    assert len(calls) == 2
+    assert [role for role, _ in sent] == ["Plan", "Review", "Explanation"]
+    assert team.find_warning(state) == (
+        "the critic is not satisfied, and you declined one more search. "
+        "Not proved: find the merged change"
+    )
+
+
+def test_person_can_decide_later(monkeypatch, calls) -> None:
+    sent = fake_chat(monkeypatch, "find the merged change", None)
+
+    def leave(request: team.Request) -> bool:
+        raise EOFError
+
+    with pytest.raises(EOFError):
+        team.investigate_together("Why?", "/flask", "local", "id", leave)
+    assert len(calls) == 2
+
+    state = team.continue_investigation("id", lambda request: True)
+
+    assert calls[2:] == ["find the merged change"]
+    # The critic has checked only the old and the new findings, the pause cost nothing.
+    assert [role for role, _ in sent] == ["Plan", "Review", "Review", "Explanation"]
+    assert team.find_warning(state) is None
+
+
+def test_person_is_asked_before_every_return(monkeypatch, calls) -> None:
+    fake_chat(monkeypatch, "first", "second", "third")
+    requests = []
+
+    team.investigate_together(
+        "Why?", "/flask", "local", "id", lambda request: requests.append(request) or True
+    )
+
+    # At the limit there is nothing to decide.
+    assert [request["missing"] for request in requests] == ["first", "second"]

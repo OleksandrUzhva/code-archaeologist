@@ -196,7 +196,7 @@ An experiment: the same tools, but the work is divided between four roles. A pla
 uv run --env-file .env archaeologist investigate --team --repo path/to/flask "How did the story of issue 1135 end?"
 ```
 
-The critic can send an investigator back twice. Before that the command shows what is already found and what is missing, and asks whether to search more. You can also stop here and decide later. With `--yes` it does not ask. If it is still not satisfied, the command prints what is not proved. The critic reads only the findings, so it can miss something that nobody has found. A question takes one or two minutes and about 100,000 input tokens, several times more than with one agent. Whether the answers are better has not been measured yet.
+The critic can send an investigator back twice. Before that the command shows what is already found and what is missing, and asks whether to search more. You can also stop here and decide later. With `--yes` it does not ask. If it is still not satisfied, the command prints what is not proved. The critic reads only the findings, so it can miss something that nobody has found. A question takes from one to three minutes and from 100,000 to 240,000 input tokens, several times more than with one agent. On five broad questions its answers were not better than those of one agent, see [the comparison](#the-team-compared-with-one-agent), so one agent stays the default.
 
 While the team works, the command shows who does what, such as `[1] reads PR 1404`. These lines are actions and not conclusions: nobody has checked them yet. They go to the error output, so `> answer.txt` saves only the answer. These investigations are not saved to the `logs` folder.
 
@@ -264,6 +264,21 @@ The agent finds what a single search misses, because it can search again, open t
 
 A perfect score does not mean that the agent makes no mistakes. The answers and the grades come from the same model, no person has graded the answers of the agent, its answers are longer than those of `ask`, and the six lines were chosen because their history is clear.
 
+### The team compared with one agent
+
+Five broad questions about stories with several turns, such as why `FLASK_ENV` was added and how it ended. The same judge, one run with Claude, averages per question:
+
+| | `ask` | `investigate` | `investigate --team` |
+|---|---|---|---|
+| Correct | 1 of 5 | 4 of 5 | 4 of 5 |
+| Partly correct | 3 | 1 | 1 |
+| Input tokens | 5,500 | 40,200 | 161,500 |
+| Seconds | 10 | 32 | 105 |
+
+The team costs four times more tokens and takes three times longer without better answers. In two questions of five the critic used both of its returns, mostly to ask for details that the question did not need.
+
+Five questions are few, and the answers, the expected answers and the grades come from the same model. One expected answer turned out to be wrong: it missed the earliest attempt to add nested blueprints (PR 750). Both the agent and the team found it, but only the team lost a point for it. The table shows the grades as they were given.
+
 ## Roadmap
 
 - [x] Project skeleton
@@ -275,7 +290,7 @@ A perfect score does not mean that the agent makes no mistakes. The answers and 
 - [x] Quality evaluation: retrieval and answer metrics
 - [x] Investigation agent with tools
 - [x] Link graph between commits, PRs and issues
-- [ ] Multi-agent orchestration
+- [x] Multi-agent orchestration (an experiment)
 - [ ] Tracing, cost control, prompt injection protection
 - [ ] MCP server and web interface
 

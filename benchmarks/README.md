@@ -411,3 +411,9 @@ uv run --env-file .env python benchmarks/search_quality.py
 ```
 
 The first run takes about 11 minutes on a GTX 1650 Ti, later runs take seconds.
+
+`team_quality.py` compares `ask`, one agent and the team on five broad questions, `story_questions.json`. It takes about 5 minutes and one million input tokens in the first run, the answers are kept. If the limit of the subscription ends, start it again: it does only what is missing.
+
+```bash
+uv run --env-file .env python benchmarks/team_quality.py path/to/flask path/to/pytest-rerunfailures
+```

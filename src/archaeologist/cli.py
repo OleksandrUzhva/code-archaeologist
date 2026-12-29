@@ -32,6 +32,7 @@ from archaeologist.team import (
     find_warning,
     investigate_together,
 )
+from archaeologist.tracing import start_tracing, stop_tracing
 
 
 def main() -> None:
@@ -259,6 +260,9 @@ def run_investigate(args: argparse.Namespace) -> None:
     if (args.question is None) == (args.saved_id is None):
         sys.exit("Give either a question or --continue with the ID of a stopped investigation")
     decide = always_agree if args.yes else ask_to_search_more
+    warning = start_tracing()
+    if warning:
+        print(f"WARNING: {warning}", file=sys.stderr)
     try:
         if args.saved_id:
             show_team_answer(continue_investigation(args.saved_id, decide, create_reporter()))
@@ -284,6 +288,9 @@ def run_investigate(args: argparse.Namespace) -> None:
     except EOFError:
         # There is no keyboard, for example in a script. The pause is saved.
         sys.exit("The team waits for your decision. Use --continue with the ID, or add --yes")
+    finally:
+        # A failed investigation is sent too: it is the one that people want to look at.
+        stop_tracing()
 
 
 def show_agent_answer(args: argparse.Namespace) -> None:

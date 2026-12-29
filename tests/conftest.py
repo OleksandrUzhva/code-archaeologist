@@ -20,6 +20,13 @@ def no_github_token(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def no_langfuse(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests must not add their steps to the real traces."""
+    monkeypatch.delenv("LANGFUSE_PUBLIC_KEY", raising=False)
+    monkeypatch.delenv("LANGFUSE_SECRET_KEY", raising=False)
+
+
 @pytest.fixture
 def alembic_config() -> Config:
     return Config(toml_file=Path(__file__).parent.parent / "pyproject.toml")

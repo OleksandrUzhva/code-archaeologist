@@ -13,6 +13,7 @@ from archaeologist.git_history import repository_name
 from archaeologist.llm import DEFAULT_MODEL
 from archaeologist.run_log import RunLog
 from archaeologist.tools import DESCRIPTIONS, FUNCTIONS, Repository, cut
+from archaeologist.tracing import trace
 
 SYSTEM = (
     "You investigate the history of a code repository. "
@@ -81,7 +82,9 @@ def investigate(
     write = log.write if log else lambda event, **details: None
     write("start", question=question, path=path, model=model)
     try:
-        found = follow_the_steps(question, path, model, write)
+        with trace("investigation", "agent", input=question, metadata={"path": path}) as note:
+            found = follow_the_steps(question, path, model, write)
+            note(output=found.answer, metadata={"complete": found.complete})
     except Exception as error:
         # The log only notes the failure, the error goes on to the person.
         write("failure", kind=type(error).__name__, error=str(error))
@@ -103,7 +106,10 @@ def follow_the_steps(
     def ask_model(tools: list[dict]) -> dict:
         # The model remembers nothing, so every request has the whole conversation.
         started = time.monotonic()
-        turn = MODELS[model](messages, tools)
+        with trace("model", "generation", input=messages, model=MODEL_NAMES[model]) as note:
+            turn = MODELS[model](messages, tools)
+            usage = {"input": turn.input_tokens, "output": turn.output_tokens}
+            note(output=turn.message, usage_details=usage)
         turns.append(turn)
         messages.append(turn.message)
         write("model", step=len(turns), seconds=get_seconds(started), **asdict(turn))
@@ -118,7 +124,11 @@ def follow_the_steps(
         for call in reply["tool_calls"]:
             name, arguments = call["function"]["name"], call["function"]["arguments"]
             started = time.monotonic()
-            result = run_tool(repo, name, arguments)
+            with trace(name, "tool", input=arguments) as note:
+                result = run_tool(repo, name, arguments)
+                # The agent goes on after such an error, so it is only a warning.
+                failed = result.startswith("Error:")
+                note(output=result, level="WARNING" if failed else "DEFAULT")
             messages.append({"role": "tool", "tool_name": name, "content": result})
             write(
                 "tool",
@@ -180,6 +190,7 @@ def ask_claude(messages: list[dict], tools: list[dict]) -> Turn:
 
 
 MODELS = {"local": ask_local, "claude": ask_claude}
+MODEL_NAMES = {"local": MODEL, "claude": claude.MODEL}
 
 
 def build_step_schema(tools: list[dict]) -> dict:

@@ -198,7 +198,7 @@ uv run --env-file .env archaeologist investigate --team --repo path/to/flask "Ho
 
 The critic can send an investigator back twice. Before that the command shows what is already found and what is missing, and asks whether to search more. You can also stop here and decide later. With `--yes` it does not ask. If it is still not satisfied, the command prints what is not proved. The critic reads only the findings, so it can miss something that nobody has found. A question takes from one to three minutes and from 100,000 to 240,000 input tokens, several times more than with one agent. On five broad questions its answers were not better than those of one agent, see [the comparison](#the-team-compared-with-one-agent), so one agent stays the default.
 
-While the team works, the command shows who does what, such as `[1] reads PR 1404`. These lines are actions and not conclusions: nobody has checked them yet. They go to the error output, so `> answer.txt` saves only the answer. These investigations are not saved to the `logs` folder.
+While the team works, the command shows who does what, such as `[1] reads PR 1404`. These lines are actions and not conclusions: nobody has checked them yet. They go to the error output, so `> answer.txt` saves only the answer. These investigations are not saved to the `logs` folder, but you can [see their steps in Langfuse](#see-the-steps-in-langfuse).
 
 The state is saved to PostgreSQL after every role. If the investigation stops, for example because the limit of the subscription is used up, continue it with the ID that the command prints at the start. The work that is already done is not repeated:
 
@@ -209,6 +209,19 @@ uv run --env-file .env archaeologist investigate --continue 1a2b3c4d
 Saved investigations are not deleted automatically. To delete all of them, run `DROP SCHEMA team CASCADE` in the database.
 
 The program does not check the quotes and the sources of these answers yet, so open the named records before you rely on them.
+
+### See the steps in Langfuse
+
+Optional. [Langfuse](https://langfuse.com) shows an investigation as a tree: every request to the model and every tool with its input, output, time and tokens. In a team every role has its own branch. It runs on your computer in six containers, which took about 1.5 GB of memory without load:
+
+```bash
+scripts/create_langfuse_env.sh
+docker compose --env-file .env.langfuse -f observability/langfuse.yml up -d --wait
+```
+
+Copy `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` from `.env.langfuse` to `.env`, and the next `investigate` appears on http://localhost:3000. The email and the password for the website are in `.env.langfuse` too.
+
+The steps contain texts and code of the repository. They go to the address in `LANGFUSE_BASE_URL`, by default to your own computer. If Langfuse is not running, the command warns about it and answers as usual.
 
 ### Summarize commits
 

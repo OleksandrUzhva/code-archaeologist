@@ -17,8 +17,9 @@ from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
 from archaeologist import db
-from archaeologist.agent import investigate
+from archaeologist.agent import MODEL_NAMES, investigate
 from archaeologist.llm import chat
+from archaeologist.tracing import trace
 
 PROMPTS = Path(__file__).parent / "prompts"
 
@@ -122,7 +123,7 @@ def plan(state: State) -> dict:
     """Split the question into tasks for the investigators."""
     tell("planner: splits the question into tasks")
     text = f"Question: {state['question']}"
-    form, tokens = ask("plan_investigation.md", text, Plan, state["model"])
+    form, tokens = ask("planner", "plan_investigation.md", text, Plan, state["model"])
     for number, task in enumerate(form.tasks, start=1):
         tell(f"[{number}] gets the task: {task}")
     return {"tasks": form.tasks, **tokens}
@@ -139,7 +140,10 @@ def assign(state: State) -> list[Send]:
 def research(task: Task) -> dict:
     """Do one task and return one finding, together with the task that it has to fulfil."""
     question = f"Main question: {task['question']}\nYour part of the work: {task['task']}"
-    found = investigate(question, task["path"], task["model"], StepReporter(task["number"]))
+    # Investigators work at the same time, so each of them gets a branch of its own.
+    with trace(f"investigator {task['number']}", "agent", input=task["task"]) as note:
+        found = investigate(question, task["path"], task["model"], StepReporter(task["number"]))
+        note(output=found.answer)
     tell(f"[{task['number']}] has finished, the critic has not checked it yet")
     return {
         "findings": [f"Task: {task['task']}\nFinding: {found.answer}"],
@@ -151,7 +155,7 @@ def research(task: Task) -> dict:
 def criticize(state: State) -> dict:
     """Decide whether the findings are enough and name what is missing."""
     tell("critic: checks the findings")
-    form, tokens = ask("check_findings.md", describe(state), Review, state["model"])
+    form, tokens = ask("critic", "check_findings.md", describe(state), Review, state["model"])
     tell("critic: enough" if form.enough else "critic: not enough")
     return {"enough": form.enough, "found": form.found, "missing": form.missing, **tokens}
 
@@ -178,7 +182,7 @@ def write(state: State) -> dict:
     text = describe(state)
     if not state["enough"]:
         text += f"\n\nNot proved: {state['missing']}"
-    form, tokens = ask("write_explanation.md", text, Explanation, state["model"])
+    form, tokens = ask("writer", "write_explanation.md", text, Explanation, state["model"])
     return {"answer": form.answer, **tokens}
 
 
@@ -264,7 +268,7 @@ def investigate_together(
     # The person can continue from another folder.
     start = {"question": question, "path": str(Path(path).resolve()), "model": model}
     with open_saver() as saver:
-        return run(saver, id_, model, start, decide, report)
+        return run_traced(saver, id_, model, question, start, decide, report)
 
 
 def continue_investigation(
@@ -277,7 +281,25 @@ def continue_investigation(
             raise ValueError(f"there is no saved investigation {id_}")
         if not saved.next:
             return saved.values
-        return run(saver, id_, saved.values["model"], None, decide, report)
+        model, question = saved.values["model"], saved.values["question"]
+        return run_traced(saver, id_, model, question, None, decide, report)
+
+
+def run_traced(
+    saver: BaseCheckpointSaver,
+    id_: str,
+    model: str,
+    question: str,
+    start: dict | None,
+    decide: Decide,
+    report: Report,
+) -> State:
+    """Run the team as one tree of steps. A continued investigation gets a tree of its own."""
+    details = {"id": id_, "continued": start is None}
+    with trace("team investigation", "agent", input=question, metadata=details) as note:
+        state = run(saver, id_, model, start, decide, report)
+        note(output=state["answer"])
+    return state
 
 
 def run(
@@ -306,7 +328,11 @@ def run(
         if request is None:
             return team.get_state(config).values
         # The pause is already saved: without a decision the program can stop here.
-        start = Command(resume=decide(request))
+        # The time of the person is a separate step, otherwise the team would look slow.
+        with trace("person decides", "span", input=request) as note:
+            allowed = decide(request)
+            note(output=allowed)
+        start = Command(resume=allowed)
 
 
 def find_warning(state: State) -> str | None:
@@ -354,10 +380,14 @@ def describe(state: State) -> str:
 
 
 def ask[Form: BaseModel](
-    prompt: str, text: str, form: type[Form], model: str
+    role: str, prompt: str, text: str, form: type[Form], model: str
 ) -> tuple[Form, dict[str, int]]:
     """Send one request with the prompt of a role, return the filled form and its price."""
     rules = (PROMPTS / prompt).read_text(encoding="utf-8").strip()
-    reply = chat(rules, text, form.model_json_schema(), model)
+    messages = [{"role": "system", "content": rules}, {"role": "user", "content": text}]
+    with trace(role, "generation", input=messages, model=MODEL_NAMES[model]) as note:
+        reply = chat(rules, text, form.model_json_schema(), model)
+        usage = {"input": reply["input_tokens"], "output": reply["output_tokens"]}
+        note(output=reply["text"], usage_details=usage)
     tokens = {key: reply[key] for key in ("input_tokens", "output_tokens")}
     return form.model_validate_json(reply["text"]), tokens

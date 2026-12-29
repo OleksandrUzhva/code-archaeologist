@@ -17,7 +17,7 @@ from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
 from archaeologist import db
-from archaeologist.agent import MODEL_NAMES, investigate
+from archaeologist.agent import investigate
 from archaeologist.llm import chat
 from archaeologist.tracing import trace
 
@@ -384,10 +384,8 @@ def ask[Form: BaseModel](
 ) -> tuple[Form, dict[str, int]]:
     """Send one request with the prompt of a role, return the filled form and its price."""
     rules = (PROMPTS / prompt).read_text(encoding="utf-8").strip()
-    messages = [{"role": "system", "content": rules}, {"role": "user", "content": text}]
-    with trace(role, "generation", input=messages, model=MODEL_NAMES[model]) as note:
+    with trace(role, "span", input=text) as note:
         reply = chat(rules, text, form.model_json_schema(), model)
-        usage = {"input": reply["input_tokens"], "output": reply["output_tokens"]}
-        note(output=reply["text"], usage_details=usage)
+        note(output=reply["text"])
     tokens = {key: reply[key] for key in ("input_tokens", "output_tokens")}
     return form.model_validate_json(reply["text"]), tokens

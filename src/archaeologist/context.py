@@ -8,6 +8,7 @@ import psycopg
 
 from archaeologist import db
 from archaeologist.search import CodeResult, Result, search, search_code
+from archaeologist.tracing import trace
 
 # More records are found than needed, because some of them repeat each other.
 MAX_FOUND = 20
@@ -59,13 +60,21 @@ def collect(question: str, queries: Iterable[str] = (), repo: str | None = None)
 
     The queries are the same question in other words.
     """
-    found = search(question, way=WAY, limit=MAX_FOUND, queries=queries, repo=repo)
-    pieces = search_code(question, way=WAY, limit=MAX_CODE, queries=queries, repo=repo)
-    code = [describe_code(piece) for piece in pieces]
-    with db.connect() as conn:
-        records = remove_repeats(conn, found)[:MAX_RECORDS]
-        history = describe_history(conn, records)
-    return fit(history, MAX_HISTORY_CHARS) + fit(code, MAX_CODE_CHARS)
+    queries = list(queries)
+    with trace("search", "retriever", input={"question": question, "queries": queries}) as note:
+        found = search(question, way=WAY, limit=MAX_FOUND, queries=queries, repo=repo)
+        pieces = search_code(question, way=WAY, limit=MAX_CODE, queries=queries, repo=repo)
+        code = [describe_code(piece) for piece in pieces]
+        with db.connect() as conn:
+            records = remove_repeats(conn, found)
+            history = describe_history(conn, records[:MAX_RECORDS])
+        sources = fit(history, MAX_HISTORY_CHARS) + fit(code, MAX_CODE_CHARS)
+        # The rest shows whether the right record was found, but too low for the model to see it.
+        note(
+            output=[f"{source.label}: {source.title}" for source in sources],
+            metadata={"found": [f"{one.kind} {one.id[:8]}: {one.title}" for one in records]},
+        )
+    return sources
 
 
 def remove_repeats(conn: psycopg.Connection, found: list[Result]) -> list[Result]:

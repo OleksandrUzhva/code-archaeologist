@@ -10,7 +10,7 @@ import psycopg
 from archaeologist import claude
 from archaeologist.ask import MAX_TOKENS, MODEL, send
 from archaeologist.git_history import repository_name
-from archaeologist.llm import DEFAULT_MODEL
+from archaeologist.llm import DEFAULT_MODEL, MODEL_NAMES
 from archaeologist.run_log import RunLog
 from archaeologist.tools import DESCRIPTIONS, FUNCTIONS, Repository, cut
 from archaeologist.tracing import trace
@@ -190,7 +190,6 @@ def ask_claude(messages: list[dict], tools: list[dict]) -> Turn:
 
 
 MODELS = {"local": ask_local, "claude": ask_claude}
-MODEL_NAMES = {"local": MODEL, "claude": claude.MODEL}
 
 
 def build_step_schema(tools: list[dict]) -> dict:

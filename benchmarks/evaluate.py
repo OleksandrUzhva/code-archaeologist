@@ -12,18 +12,17 @@ from datetime import date
 from pathlib import Path
 
 from answer_faithfulness import check_all, check_controls
-from answer_quality import grade_all, remember
+from answer_quality import CODE, grade_all, remember
 from common import PROJECTS, Project
 from search_metrics import measure_all
 
 from archaeologist import answer, faithfulness, judge, rewrite
 from archaeologist.metrics import get_mrr, get_recall
 from archaeologist.results import add_row, get_version
+from archaeologist.tracing import start_tracing, stop_tracing
 
 ROOT = Path(__file__).parent.parent
 RESULTS_FILE = Path(__file__).parent / "results.md"
-# What can change the results. Documents and the table itself cannot.
-CODE = ("src", "benchmarks/*.py", "benchmarks/*.json", "uv.lock")
 MODEL = "claude"
 
 requests = 0
@@ -40,9 +39,17 @@ def count(chat: Callable[..., dict]) -> Callable[..., dict]:
     return ask
 
 
-def evaluate(name: str, project: Project, version: str) -> dict[str, str]:
+def grade_projects() -> dict[str, list[dict]]:
+    """Grade the answers and send their steps to Langfuse. Other measurements are not sent."""
+    print(start_tracing("evaluation") or "The steps are sent to Langfuse if it is set up")
+    try:
+        return {name: grade_all(MODEL, project) for name, project in PROJECTS.items()}
+    finally:
+        stop_tracing()
+
+
+def evaluate(name: str, project: Project, version: str, graded: list[dict]) -> dict[str, str]:
     places = [place for place, _ in measure_all(MODEL, project)]
-    graded = grade_all(MODEL, project)
     controls = check_controls()
     checked = sum(check_all(MODEL, project), [])
 
@@ -72,7 +79,8 @@ if __name__ == "__main__":
     # The version is taken first: the code could be changed while the evaluation is running.
     version = get_version(ROOT, *CODE)
     # The rows are added together at the end, so an error does not leave a half of them.
-    rows = [evaluate(name, project, version) for name, project in PROJECTS.items()]
+    graded = grade_projects()
+    rows = [evaluate(name, project, version, graded[name]) for name, project in PROJECTS.items()]
     for row in rows:
         add_row(RESULTS_FILE, row)
         print(json.dumps(row, ensure_ascii=False, indent=2))

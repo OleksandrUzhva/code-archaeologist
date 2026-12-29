@@ -212,16 +212,18 @@ The program does not check the quotes and the sources of these answers yet, so o
 
 ### See the steps in Langfuse
 
-Optional. [Langfuse](https://langfuse.com) shows an investigation as a tree: every request to the model and every tool with its input, output, time and tokens. In a team every role has its own branch. It runs on your computer in six containers, which took about 1.5 GB of memory without load:
+Optional. [Langfuse](https://langfuse.com) shows the work of `ask` and `investigate` as a tree: every request to the model and every tool with its input, output, time and tokens. In a team every role has its own branch. It runs on your computer in six containers, which took about 1.5 GB of memory without load:
 
 ```bash
 scripts/create_langfuse_env.sh
 docker compose --env-file .env.langfuse -f observability/langfuse.yml up -d --wait
 ```
 
-Copy `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` from `.env.langfuse` to `.env`, and the next `investigate` appears on http://localhost:3000. The email and the password for the website are in `.env.langfuse` too.
+Copy `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` from `.env.langfuse` to `.env`, and the next question appears on http://localhost:3000. The email and the password for the website are in `.env.langfuse` too.
 
 The steps contain texts and code of the repository. They go to the address in `LANGFUSE_BASE_URL`, by default to your own computer. If Langfuse is not running, the command warns about it and answers as usual.
+
+`make eval` sends the graded answers of `ask` there too, in the environment `evaluation`. Every tree has the grade `judge` with the reason, so you can filter the wrong answers and see what the search found and what the model got. A step called `saved reply` was read from a file: it took no time and no tokens in that run.
 
 ### Summarize commits
 

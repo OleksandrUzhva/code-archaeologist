@@ -3,7 +3,8 @@
 import argparse
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import date
 
 import httpx2
@@ -228,10 +229,24 @@ def run_search_code(question: str, way: str, repo: str | None) -> None:
         print(f"    {result.url}")
 
 
+@contextmanager
+def send_steps() -> Iterator[None]:
+    """Send the steps of the work inside "with" to Langfuse, if it is set up."""
+    warning = start_tracing()
+    if warning:
+        print(f"WARNING: {warning}", file=sys.stderr)
+    try:
+        yield
+    finally:
+        # A failed investigation is sent too: it is the one that people want to look at.
+        stop_tracing()
+
+
 def run_ask(args: argparse.Namespace) -> None:
     repo = get_repository(args.repo)
     try:
-        reply = answer_question(args.question, args.model, repo)
+        with send_steps():
+            reply = answer_question(args.question, args.model, repo)
     except ClaudeError as error:
         sys.exit(
             f"Claude is unavailable: {error}. "
@@ -260,22 +275,9 @@ def run_investigate(args: argparse.Namespace) -> None:
     if (args.question is None) == (args.saved_id is None):
         sys.exit("Give either a question or --continue with the ID of a stopped investigation")
     decide = always_agree if args.yes else ask_to_search_more
-    warning = start_tracing()
-    if warning:
-        print(f"WARNING: {warning}", file=sys.stderr)
     try:
-        if args.saved_id:
-            show_team_answer(continue_investigation(args.saved_id, decide, create_reporter()))
-        elif args.team:
-            id_ = create_id()
-            print(f"If it stops, run: archaeologist investigate --continue {id_}", file=sys.stderr)
-            show_team_answer(
-                investigate_together(
-                    args.question, args.repo, args.model, id_, decide, create_reporter()
-                )
-            )
-        else:
-            show_agent_answer(args)
+        with send_steps():
+            run_agents(args, decide)
     except ClaudeError as error:
         sys.exit(
             f"Claude is unavailable: {error}. "
@@ -288,9 +290,22 @@ def run_investigate(args: argparse.Namespace) -> None:
     except EOFError:
         # There is no keyboard, for example in a script. The pause is saved.
         sys.exit("The team waits for your decision. Use --continue with the ID, or add --yes")
-    finally:
-        # A failed investigation is sent too: it is the one that people want to look at.
-        stop_tracing()
+
+
+def run_agents(args: argparse.Namespace, decide: Callable[[Request], bool]) -> None:
+    """Choose between one agent and the team, and show the answer."""
+    if args.saved_id:
+        show_team_answer(continue_investigation(args.saved_id, decide, create_reporter()))
+    elif args.team:
+        id_ = create_id()
+        print(f"If it stops, run: archaeologist investigate --continue {id_}", file=sys.stderr)
+        show_team_answer(
+            investigate_together(
+                args.question, args.repo, args.model, id_, decide, create_reporter()
+            )
+        )
+    else:
+        show_agent_answer(args)
 
 
 def show_agent_answer(args: argparse.Namespace) -> None:

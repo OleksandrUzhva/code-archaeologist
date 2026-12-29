@@ -18,8 +18,11 @@ TIMEOUT = 5
 client: Langfuse | None = None
 
 
-def start_tracing() -> str | None:
-    """Turn the tracing on if it is set up. Return a warning if the steps cannot be sent."""
+def start_tracing(environment: str = "default") -> str | None:
+    """Turn the tracing on if it is set up. Return a warning if the steps cannot be sent.
+
+    The environment keeps the questions of people apart from the runs of the evaluation.
+    """
     global client
     public_key = os.environ.get("LANGFUSE_PUBLIC_KEY")
     secret_key = os.environ.get("LANGFUSE_SECRET_KEY")
@@ -33,7 +36,13 @@ def start_tracing() -> str | None:
         ).raise_for_status()
     except httpx2.HTTPError as error:
         return f"Langfuse is unavailable, the steps are not sent there: {error}"
-    client = Langfuse(public_key=public_key, secret_key=secret_key, base_url=url, timeout=TIMEOUT)
+    client = Langfuse(
+        public_key=public_key,
+        secret_key=secret_key,
+        base_url=url,
+        timeout=TIMEOUT,
+        environment=environment,
+    )
     return None
 
 
@@ -57,3 +66,9 @@ def trace(name: str, kind: str, **details: object) -> Iterator[Callable[..., obj
         return
     with client.start_as_current_observation(name=name, as_type=kind, **details) as step:
         yield step.update
+
+
+def score(name: str, value: str, reason: str) -> None:
+    """Attach a grade to the current tree, so that bad answers can be found by it."""
+    if client:
+        client.score_current_trace(name=name, value=value, data_type="CATEGORICAL", comment=reason)

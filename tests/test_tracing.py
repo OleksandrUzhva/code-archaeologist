@@ -11,7 +11,8 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 
-from archaeologist import agent, cli, team, tracing
+from archaeologist import agent, answer, cli, llm, team, tracing
+from archaeologist.context import Source
 from archaeologist.run_log import RunLog
 
 ASK_COMMIT = {
@@ -140,6 +141,40 @@ def test_team_has_a_branch_for_every_role(monkeypatch, spans) -> None:
         ("team investigation", "planner"),
         ("team investigation", "writer"),
     ]
+
+
+def test_ask_shows_what_the_model_got_and_the_grade(monkeypatch, spans) -> None:
+    source = Source("PR 5", "Faster redirects", "https://example.com", "Redirects are faster now.")
+    claim = {"source": "PR 5", "quote": "Redirects are faster", "text": "It is faster."}
+    reply = {"text": json.dumps({"claims": [claim], "answered": True})}
+    tokens = {"input_tokens": 1000, "output_tokens": 20}
+    monkeypatch.setattr(llm, "MODELS", {"claude": lambda system, user, schema: reply | tokens})
+    monkeypatch.setattr(answer, "rewrite", lambda question, model, repo: ["redirect speed"])
+    monkeypatch.setattr(answer, "collect", lambda question, queries, repo: [source])
+
+    answer.answer_question("Why?")
+
+    root, *steps = spans()
+    assert (root.name, root.parent) == ("ask", None)
+    assert root.attributes["langfuse.observation.output"] == "It is faster."
+    assert [span.name for span in steps] == ["rewrite the question", "answer", "model"]
+    assert steps[2].parent.span_id == steps[1].context.span_id
+
+
+def test_grade_is_attached_to_the_current_tree(monkeypatch, spans) -> None:
+    sent = []
+    monkeypatch.setattr(
+        tracing.client, "score_current_trace", lambda **details: sent.append(details)
+    )
+
+    tracing.score("judge", "wrong", "It names another reason")
+
+    assert (sent[0]["name"], sent[0]["value"]) == ("judge", "wrong")
+    assert sent[0]["comment"] == "It names another reason"
+
+
+def test_grade_without_langfuse_is_ignored() -> None:
+    tracing.score("judge", "wrong", "It names another reason")
 
 
 def test_failed_investigation_is_sent_before_the_command_ends(monkeypatch, tmp_path) -> None:

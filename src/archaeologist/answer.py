@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from archaeologist.context import Source, collect
 from archaeologist.llm import DEFAULT_MODEL, chat
 from archaeologist.rewrite import rewrite
+from archaeologist.tracing import trace
 
 PROMPT_FILE = Path(__file__).parent / "prompts" / "answer_question.md"
 
@@ -48,10 +49,18 @@ class Reply:
 
 def answer_question(question: str, model: str = DEFAULT_MODEL, repo: str | None = None) -> Reply:
     """Collect the sources for the question and answer from them."""
-    sources = collect(question, rewrite(question, model, repo), repo)
-    if not sources:
-        return Reply([], [])
-    return Reply(answer_from(question, sources, model), sources)
+    with trace("ask", "agent", input=question, metadata={"repository": repo}) as note:
+        with trace("rewrite the question", "span"):
+            queries = rewrite(question, model, repo)
+        sources = collect(question, queries, repo)
+        statements = answer_from(question, sources, model) if sources else []
+        note(output=describe_answer(statements))
+    return Reply(statements, sources)
+
+
+def describe_answer(statements: list[Statement]) -> str:
+    """Return the answer as one text, or say that there is none."""
+    return " ".join(statement.text for statement in statements) or "The sources give no answer"
 
 
 def answer_from(
@@ -59,7 +68,8 @@ def answer_from(
 ) -> list[Statement]:
     """Ask the model to answer the question from these sources and check its quotes."""
     rules = PROMPT_FILE.read_text(encoding="utf-8").strip()
-    reply = chat(rules, build_prompt(question, sources), build_schema(sources), model)
+    with trace("answer", "span"):
+        reply = chat(rules, build_prompt(question, sources), build_schema(sources), model)
     answer = Answer.model_validate_json(reply["text"])
     if not answer.answered:
         return []

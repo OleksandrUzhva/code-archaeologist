@@ -228,3 +228,20 @@ def test_without_an_address_steps_go_to_this_computer(monkeypatch) -> None:
     tracing.start_tracing()
 
     assert created["base_url"] == "http://localhost:3000"
+
+
+def test_price_and_parts_of_the_input_do_not_overlap(monkeypatch, spans) -> None:
+    turn = agent.Turn(ANSWER, 1000, 20, written_tokens=300, cached_tokens=600, price=0.02)
+    monkeypatch.setattr(agent, "MODELS", {"claude": lambda messages, tools: turn})
+    monkeypatch.setattr(agent, "repository_name", lambda path: "pallets/flask")
+
+    agent.investigate("Why?", "/flask", "claude")
+
+    model = next(span for span in spans() if span.name == "model")
+    assert json.loads(model.attributes["langfuse.observation.usage_details"]) == {
+        "input": 100,
+        "cache_creation_input_tokens": 300,
+        "cache_read_input_tokens": 600,
+        "output": 20,
+    }
+    assert json.loads(model.attributes["langfuse.observation.cost_details"]) == {"total": 0.02}

@@ -51,10 +51,14 @@ def chat(system: str, user: str, schema: dict) -> dict:
     if data["is_error"] or "structured_output" not in data:
         raise ClaudeError(data.get("result") or data.get("subtype", "unknown error"))
     usage = data["usage"]
+    written, cached = usage["cache_creation_input_tokens"], usage["cache_read_input_tokens"]
     return {
         "text": json.dumps(data["structured_output"]),
-        "input_tokens": usage["input_tokens"]
-        + usage["cache_creation_input_tokens"]
-        + usage["cache_read_input_tokens"],
+        "input_tokens": usage["input_tokens"] + written + cached,
         "output_tokens": usage["output_tokens"],
+        # Parts of the input: writing to the cache costs more than usual, reading much less.
+        "written_tokens": written,
+        "cached_tokens": cached,
+        # Dollars for the same request in the paid API, the subscription does not charge them.
+        "price": data["total_cost_usd"],
     }

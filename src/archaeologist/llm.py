@@ -14,6 +14,29 @@ def chat(system: str, user: str, schema: dict, model: str) -> dict:
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     with trace("model", "generation", input=messages, model=MODEL_NAMES[model]) as note:
         reply = MODELS[model](system, user, schema)
-        usage = {"input": reply["input_tokens"], "output": reply["output_tokens"]}
-        note(output=reply["text"], usage_details=usage)
+        note(output=reply["text"], **describe_usage(**reply))
     return reply
+
+
+def describe_usage(
+    input_tokens: int,
+    output_tokens: int,
+    written_tokens: int = 0,
+    cached_tokens: int = 0,
+    price: float | None = None,
+    **other: object,
+) -> dict:
+    """Describe the tokens and the price of a request in the format of Langfuse.
+
+    It adds up all the names with "input", so the parts must not overlap.
+    """
+    usage = {
+        "input": input_tokens - written_tokens - cached_tokens,
+        "cache_creation_input_tokens": written_tokens,
+        "cache_read_input_tokens": cached_tokens,
+        "output": output_tokens,
+    }
+    details = {"usage_details": {name: count for name, count in usage.items() if count}}
+    if price is not None:
+        details["cost_details"] = {"total": price}
+    return details

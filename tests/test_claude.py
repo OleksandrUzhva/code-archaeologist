@@ -16,6 +16,7 @@ GOOD = {
         "cache_read_input_tokens": 10,
         "output_tokens": 5,
     },
+    "total_cost_usd": 0.0005,
 }
 
 
@@ -37,6 +38,7 @@ def test_answer_has_the_same_format_as_the_local_model(monkeypatch) -> None:
 
     assert json.loads(reply["text"]) == {"answer": "Да"}
     assert (reply["input_tokens"], reply["output_tokens"]) == (112, 5)
+    assert (reply["written_tokens"], reply["cached_tokens"], reply["price"]) == (100, 10, 0.0005)
     [(command, options)] = calls
     assert options["input"] == "Why?"
     assert command[command.index("--system-prompt") + 1] == "Be brief"

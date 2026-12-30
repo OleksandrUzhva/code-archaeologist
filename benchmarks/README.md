@@ -417,3 +417,9 @@ The first run takes about 11 minutes on a GTX 1650 Ti, later runs take seconds.
 ```bash
 uv run --env-file .env python benchmarks/team_quality.py path/to/flask path/to/pytest-rerunfailures
 ```
+
+`question_price.py` measures the price and the time of one question for `ask`, one agent and the team. It takes about 3 minutes and 400,000 input tokens. Every result is kept under a name, so take a new name after a change, but wait an hour: Claude keeps the requests in its cache for this time, and the same questions would look cheaper than they are.
+
+```bash
+uv run --env-file .env python benchmarks/question_price.py path/to/flask path/to/pytest-rerunfailures --name=now
+```

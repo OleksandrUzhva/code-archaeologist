@@ -10,7 +10,7 @@ import psycopg
 from archaeologist import claude
 from archaeologist.ask import MAX_TOKENS, MODEL, send
 from archaeologist.git_history import repository_name
-from archaeologist.llm import DEFAULT_MODEL, MODEL_NAMES
+from archaeologist.llm import DEFAULT_MODEL, MODEL_NAMES, describe_usage
 from archaeologist.run_log import RunLog
 from archaeologist.tools import DESCRIPTIONS, FUNCTIONS, Repository, cut
 from archaeologist.tracing import trace
@@ -61,6 +61,10 @@ class Turn:
     message: dict
     input_tokens: int
     output_tokens: int
+    written_tokens: int = 0
+    cached_tokens: int = 0
+    # Dollars, None means that the model is free.
+    price: float | None = None
 
 
 @dataclass
@@ -108,8 +112,7 @@ def follow_the_steps(
         started = time.monotonic()
         with trace("model", "generation", input=messages, model=MODEL_NAMES[model]) as note:
             turn = MODELS[model](messages, tools)
-            usage = {"input": turn.input_tokens, "output": turn.output_tokens}
-            note(output=turn.message, usage_details=usage)
+            note(output=turn.message, **describe_usage(**asdict(turn)))
         turns.append(turn)
         messages.append(turn.message)
         write("model", step=len(turns), seconds=get_seconds(started), **asdict(turn))
@@ -186,7 +189,8 @@ def ask_claude(messages: list[dict], tools: list[dict]) -> Turn:
     if step["tool"] != NO_TOOL:
         call = {"function": {"name": step["tool"], "arguments": step["arguments"]}}
         message = {"role": "assistant", "content": "", "tool_calls": [call]}
-    return Turn(message, reply["input_tokens"], reply["output_tokens"])
+    cost = {name: value for name, value in reply.items() if name != "text"}
+    return Turn(message, **cost)
 
 
 MODELS = {"local": ask_local, "claude": ask_claude}

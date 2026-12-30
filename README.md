@@ -212,7 +212,7 @@ The program does not check the quotes and the sources of these answers yet, so o
 
 ### See the steps in Langfuse
 
-Optional. [Langfuse](https://langfuse.com) shows the work of `ask` and `investigate` as a tree: every request to the model and every tool with its input, output, time and tokens. In a team every role has its own branch. It runs on your computer in six containers, which took about 1.5 GB of memory without load:
+Optional. [Langfuse](https://langfuse.com) shows the work of `ask` and `investigate` as a tree: every request to the model and every tool with its input, output, time, tokens and price. In a team every role has its own branch. It runs on your computer in six containers, which took about 1.5 GB of memory without load:
 
 ```bash
 scripts/create_langfuse_env.sh
@@ -293,6 +293,20 @@ Five broad questions about stories with several turns, such as why `FLASK_ENV` w
 The team costs four times more tokens and takes three times longer without better answers. In two questions of five the critic used both of its returns, mostly to ask for details that the question did not need.
 
 Five questions are few, and the answers, the expected answers and the grades come from the same model. One expected answer turned out to be wrong: it missed the earliest attempt to add nested blueprints (PR 750). Both the agent and the team found it, but only the team lost a point for it. The table shows the grades as they were given.
+
+### The price of a question
+
+What the paid API would take for one question with Claude Sonnet 5.6. The subscription does not charge it.
+
+| | `ask` | `investigate` | `investigate --team` |
+|---|---|---|---|
+| Questions | 10 | 10 | 2 |
+| Average price | 2.7 cents | 4.0 cents | 29.7 cents |
+| Median price | 2.8 cents | 3.3 cents | 29.7 cents |
+| Highest price | 2.9 cents | 11.2 cents | 32.8 cents |
+| Average time | 9 s | 15 s | 51 s |
+
+About three quarters of the price is writing the input to the cache, which is almost never read again. Without the cache `ask` and the team would be cheaper: about 1.8 and 25 cents. This is one run with three questions at a time, and two questions are too few for a reliable average of the team. [How to repeat it](benchmarks/README.md).
 
 ## Roadmap
 

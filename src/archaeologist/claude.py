@@ -21,9 +21,9 @@ class ClaudeError(Exception):
     """Claude did not answer: it is not installed, not signed in, or the limit is used up."""
 
 
-def chat(system: str, user: str, schema: dict) -> dict:
+def chat(system: str, user: str, schema: dict, model: str = MODEL) -> dict:
     """Send a system rule and a user message, return the text with the number of tokens used."""
-    command = [*build_command(system, schema), "--output-format", "json"]
+    command = [*build_command(system, schema, model), "--output-format", "json"]
     try:
         result = subprocess.run(
             command,
@@ -54,7 +54,7 @@ class Conversation:
 
     def __init__(self, system: str, schema: dict) -> None:
         command = [
-            *build_command(system, schema),
+            *build_command(system, schema, MODEL),
             *("--input-format", "stream-json"),
             *("--output-format", "stream-json"),
             "--verbose",
@@ -117,11 +117,11 @@ class Conversation:
         return None
 
 
-def build_command(system: str, schema: dict) -> list[str]:
+def build_command(system: str, schema: dict, model: str) -> list[str]:
     return [
         "claude",
         "--print",
-        *("--model", MODEL),
+        *("--model", model),
         *("--system-prompt", system),
         *("--json-schema", json.dumps(schema)),
         # The sources are written by strangers, so Claude gets no tools and can only answer.

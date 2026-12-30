@@ -423,3 +423,9 @@ uv run --env-file .env python benchmarks/team_quality.py path/to/flask path/to/p
 ```bash
 uv run --env-file .env python benchmarks/question_price.py path/to/flask path/to/pytest-rerunfailures --name=now
 ```
+
+`model_choice.py` compares the strong and the small model of Claude in the two parts of `ask`: rewriting the question and answering it. It takes about 4 minutes in the first run, the replies are kept.
+
+```bash
+uv run --env-file .env python benchmarks/model_choice.py
+```

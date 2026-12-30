@@ -310,6 +310,17 @@ At first these questions took 2.7, 4.0 and 29.7 cents on average. Claude writes 
 
 This is one run with three questions at a time, and two questions are too few for a reliable average of the team. A part of the difference is chance: the most expensive question of the first run needed fewer steps in the second. [How to repeat it](benchmarks/README.md).
 
+Would a cheaper model do? The same 43 questions about both projects, one run, always graded by Sonnet:
+
+| Rewrites the question | Answers it | Correct | Price |
+|---|---|---|---|
+| Sonnet 5.6 | Sonnet 5.6 | 37 of 43 | 1.7 cents |
+| Haiku 5.5 | Sonnet 5.6 | 35 of 43 | 1.3 cents |
+| Sonnet 5.6 | Haiku 5.5 | 30 of 43 | 0.5 cents |
+| Haiku 5.5 | Haiku 5.5 | 30 of 43 | 0.2 cents |
+
+Haiku answers worse and sometimes explains changes that were never made. With its search queries a right record reached the model in 29 questions of 35 instead of 32. Two answers of difference can be chance, but a lost record is invisible to the reader, so Sonnet does both.
+
 ## Roadmap
 
 - [x] Project skeleton

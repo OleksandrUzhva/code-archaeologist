@@ -148,3 +148,13 @@ def test_conversation_without_the_command_is_explained(monkeypatch) -> None:
 
     with pytest.raises(claude.ClaudeError, match="not installed"):
         claude.Conversation("", {})
+
+
+def test_another_model_can_be_chosen(monkeypatch) -> None:
+    calls = fake_run(monkeypatch, json.dumps(GOOD))
+
+    claude.chat("", "", {})
+    claude.chat("", "", {}, model="haiku")
+
+    models = [command[command.index("--model") + 1] for command, _ in calls]
+    assert models == ["sonnet", "haiku"]

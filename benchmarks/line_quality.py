@@ -66,7 +66,7 @@ if __name__ == "__main__":
     questions = load("line_questions.json")
     by_ask = [grade_ask(question) for question in questions]
 
-    agent_quality.remember_turns("claude")
+    agent_quality.remember_turns("claude", "claude")
     with ThreadPoolExecutor(WORKERS) as pool:
         by_agent = list(
             pool.map(lambda q: agent_quality.grade(q, paths[q["project"]], "claude"), questions)
@@ -83,7 +83,7 @@ if __name__ == "__main__":
         means = [statistics.mean(one.get(key, 0) for one in both) for both in (by_ask, by_agent)]
         print(f"{key}: ask {means[0]:.1f}, agent {means[1]:.1f} per question")
     ask_seconds = statistics.mean(one["seconds"] for one in by_ask)
-    agent_seconds = sum(agent_quality.agent.MODELS["claude"].seconds) / len(questions)
+    agent_seconds = sum(agent_quality.agent.MODELS["claude"].seconds.values()) / len(questions)
     print(f"seconds of the model: ask {ask_seconds:.1f}, agent {agent_seconds:.1f} per question")
     file = FOLDER / "line_quality.json"
     text = json.dumps({"ask": by_ask, "agent": by_agent}, ensure_ascii=False, indent=2)

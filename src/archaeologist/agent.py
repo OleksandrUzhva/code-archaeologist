@@ -2,7 +2,8 @@
 
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 
 import psycopg
@@ -35,6 +36,8 @@ LAST_REQUEST = (
     "have already found. If the reason is not there, say so and do not guess."
 )
 
+EMPTY_REQUEST = "Your answer is empty. Use a tool or write the answer."
+
 # The conversation grows with every step and does not fit into the usual 4096 tokens.
 CONTEXT_TOKENS = 8192
 
@@ -42,7 +45,8 @@ CONTEXT_TOKENS = 8192
 NO_TOOL = "none"
 STEP_RULES = f"""
 
-You get the conversation so far as JSON. Choose only the next step.
+You get the conversation as JSON. A later request has only its new messages.
+Choose only the next step.
 To use a tool, give its name and arguments and leave the answer empty. You will get the result next.
 When you know enough, set the tool to "{NO_TOOL}", leave the arguments empty and write the answer.
 
@@ -67,6 +71,10 @@ class Turn:
     price: float | None = None
 
 
+# Takes the whole conversation and the tools, returns the next message of the model.
+Ask = Callable[[list[dict], list[dict]], Turn]
+
+
 @dataclass
 class Investigation:
     answer: str
@@ -86,8 +94,11 @@ def investigate(
     write = log.write if log else lambda event, **details: None
     write("start", question=question, path=path, model=model)
     try:
-        with trace("investigation", "agent", input=question, metadata={"path": path}) as note:
-            found = follow_the_steps(question, path, model, write)
+        with (
+            trace("investigation", "agent", input=question, metadata={"path": path}) as note,
+            MODELS[model]() as ask,
+        ):
+            found = follow_the_steps(question, path, model, ask, write)
             note(output=found.answer, metadata={"complete": found.complete})
     except Exception as error:
         # The log only notes the failure, the error goes on to the person.
@@ -98,7 +109,7 @@ def investigate(
 
 
 def follow_the_steps(
-    question: str, path: str, model: str, write: Callable[..., None]
+    question: str, path: str, model: str, ask: Ask, write: Callable[..., None]
 ) -> Investigation:
     repo = Repository(path, repository_name(path))
     messages = [
@@ -111,7 +122,7 @@ def follow_the_steps(
         # The model remembers nothing, so every request has the whole conversation.
         started = time.monotonic()
         with trace("model", "generation", input=messages, model=MODEL_NAMES[model]) as note:
-            turn = MODELS[model](messages, tools)
+            turn = ask(messages, tools)
             note(output=turn.message, **describe_usage(**asdict(turn)))
         turns.append(turn)
         messages.append(turn.message)
@@ -122,6 +133,10 @@ def follow_the_steps(
     while len(turns) < MAX_STEPS and sum(turn.input_tokens for turn in turns) < MAX_INPUT_TOKENS:
         reply = ask_model(DESCRIPTIONS)
         if not reply.get("tool_calls"):
+            # It happens rarely and by chance, so it is worth asking again, but only once.
+            if not reply["content"].strip() and messages[-2]["content"] != EMPTY_REQUEST:
+                messages.append({"role": "user", "content": EMPTY_REQUEST})
+                continue
             complete = True
             break
         for call in reply["tool_calls"]:
@@ -177,13 +192,40 @@ def ask_local(messages: list[dict], tools: list[dict]) -> Turn:
     return Turn(data["message"], data["prompt_eval_count"], data["eval_count"])
 
 
-def ask_claude(messages: list[dict], tools: list[dict]) -> Turn:
-    """Do the same with Claude and return its step in the format of the local model."""
-    system, *conversation = messages
-    rules = system["content"] + STEP_RULES + json.dumps(tools)
+@contextmanager
+def open_claude() -> Iterator[Ask]:
+    """Do the same with Claude, which gets every message only once during an investigation."""
+    talk, sent = None, 0
+
+    def ask(messages: list[dict], tools: list[dict]) -> Turn:
+        nonlocal talk, sent
+        system, *conversation = messages
+        rules = system["content"] + STEP_RULES + json.dumps(tools)
+        schema = build_step_schema(tools)
+        if not tools:
+            # The form of a running conversation cannot change, and here Claude must only answer.
+            return read_step(claude.chat(rules, write_json(conversation), schema))
+        if talk is None:
+            talk = claude.Conversation(rules, schema)
+        turn = read_step(talk.send(write_json(conversation[sent:])))
+        # Claude remembers its own reply too, so it is not sent back.
+        sent = len(conversation) + 1
+        return turn
+
+    try:
+        yield ask
+    finally:
+        if talk:
+            talk.close()
+
+
+def write_json(messages: list[dict]) -> str:
     # In JSON a text from an issue cannot pretend to be another message.
-    text = json.dumps(conversation, ensure_ascii=False)
-    reply = claude.chat(rules, text, build_step_schema(tools))
+    return json.dumps(messages, ensure_ascii=False)
+
+
+def read_step(reply: dict) -> Turn:
+    """Turn the filled form into a message in the format of the local model."""
     step = json.loads(reply["text"])
     message = {"role": "assistant", "content": step["answer"]}
     if step["tool"] != NO_TOOL:
@@ -193,7 +235,13 @@ def ask_claude(messages: list[dict], tools: list[dict]) -> Turn:
     return Turn(message, **cost)
 
 
-MODELS = {"local": ask_local, "claude": ask_claude}
+@contextmanager
+def open_local() -> Iterator[Ask]:
+    yield ask_local
+
+
+# Each opens a model for one investigation and closes it at the end, also after an error.
+MODELS = {"local": open_local, "claude": open_claude}
 
 
 def build_step_schema(tools: list[dict]) -> dict:

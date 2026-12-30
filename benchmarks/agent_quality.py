@@ -12,7 +12,9 @@ import statistics
 import sys
 import time
 from collections import Counter
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 
 from answer_quality import FOLDER, WORKERS, remember, show
 from common import PROJECTS
@@ -22,26 +24,42 @@ from archaeologist import agent, judge
 from archaeologist.git_history import repository_name
 from archaeologist.run_log import RunLog
 
+# A part of the key of the saved replies. Change it when the agent talks to the model in a new way.
+WAY = "agent, one conversation"
 
-def remember_turns(model: str) -> None:
-    """Keep every step of the agent. A changed tool or prompt changes the request, so it is new."""
-    ask_model = agent.MODELS[model]
 
-    def ask(system: str, user: str, schema: dict, model: str) -> dict:
-        started = time.monotonic()
-        turn = ask_model(json.loads(user), schema["tools"])
-        return vars(turn) | {"seconds": time.monotonic() - started}
+def remember_turns(name: str, model: str, label: str = WAY, without: str = "") -> None:
+    """Register the agent with saved replies as a model with this name.
 
-    ask_once = remember(ask)
+    A changed tool or prompt changes the request, so the model gets it again. The tool named
+    in "without" is taken away.
+    """
+    open_model = agent.MODELS[model]
+    seconds = {}
 
-    def ask_saved(messages: list[dict], tools: list[dict]) -> agent.Turn:
-        reply = ask_once("agent", json.dumps(messages), {"tools": tools}, model)
-        seconds.append(reply.pop("seconds"))
-        return agent.Turn(**reply)
+    @contextmanager
+    def open_saved() -> Iterator[agent.Ask]:
+        with open_model() as ask_model:
 
-    # The threads add to one list, only the total is used.
-    seconds = ask_saved.seconds = []
-    agent.MODELS[model] = ask_saved
+            def ask(system: str, user: str, schema: dict, model: str) -> dict:
+                started = time.monotonic()
+                turn = ask_model(json.loads(user), schema["tools"])
+                return vars(turn) | {"seconds": time.monotonic() - started}
+
+            ask_once = remember(ask)
+
+            def ask_saved(messages: list[dict], tools: list[dict]) -> agent.Turn:
+                tools = [tool for tool in tools if tool["function"]["name"] != without]
+                reply = ask_once(label, json.dumps(messages), {"tools": tools}, model)
+                question = messages[1]["content"]
+                seconds[question] = seconds.get(question, 0) + reply.pop("seconds")
+                return agent.Turn(**reply)
+
+            yield ask_saved
+
+    # The seconds that every question took when its replies were received first.
+    open_saved.seconds = seconds
+    agent.MODELS[name] = open_saved
 
 
 def grade(question: dict, path: str, model: str) -> dict:
@@ -79,7 +97,7 @@ if __name__ == "__main__":
     model = "local" if "local" in sys.argv else "claude"
     repo = repository_name(path)
     name = next(name for name, project in PROJECTS.items() if project.repo == repo)
-    remember_turns(model)
+    remember_turns(model, model)
     judge.chat = remember(judge.chat)
     questions = load(PROJECTS[name].questions)
     with ThreadPoolExecutor(WORKERS if model == "claude" else 1) as pool:
@@ -98,6 +116,6 @@ if __name__ == "__main__":
     done = [result for result in results if "requests" in result]
     for key in ("requests", "input_tokens", "output_tokens"):
         print(f"{key}: {statistics.mean(result[key] for result in done):.1f} per question")
-    print(f"seconds: {sum(agent.MODELS[model].seconds) / len(results):.1f} per question")
+    print(f"seconds: {sum(agent.MODELS[model].seconds.values()) / len(results):.1f} per question")
     print("stopped by a limit:", Counter(not result["complete"] for result in done)[True])
     print(f"All the answers and grades: {file}")

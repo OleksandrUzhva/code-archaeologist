@@ -277,7 +277,7 @@ The same questions and the same judge, one run with Claude:
 
 The agent finds what a single search misses, because it can search again, open the records and run `git blame`. It costs about four times more tokens and takes three times longer.
 
-A perfect score does not mean that the agent makes no mistakes. The answers and the grades come from the same model, no person has graded the answers of the agent, its answers are longer than those of `ask`, and the six lines were chosen because their history is clear.
+A perfect score does not mean that the agent makes no mistakes. The answers and the grades come from the same model, no person has graded the answers of the agent, its answers are longer than those of `ask`, and the six lines were chosen because their history is clear. A later run, after the change that made the agent cheaper, gave 29 of 30 and 12 of 13. Both questions with a wrong answer were asked four more times in the old and in the new way, and each way was right in four of eight, so the difference looks like chance.
 
 ### The team compared with one agent
 
@@ -301,12 +301,14 @@ What the paid API would take for one question with Claude Sonnet 5.6. The subscr
 | | `ask` | `investigate` | `investigate --team` |
 |---|---|---|---|
 | Questions | 10 | 10 | 2 |
-| Average price | 2.7 cents | 4.0 cents | 29.7 cents |
-| Median price | 2.8 cents | 3.3 cents | 29.7 cents |
-| Highest price | 2.9 cents | 11.2 cents | 32.8 cents |
-| Average time | 9 s | 15 s | 51 s |
+| Average price | 1.8 cents | 1.6 cents | 12.9 cents |
+| Median price | 1.8 cents | 1.7 cents | 12.9 cents |
+| Highest price | 2.0 cents | 2.1 cents | 13.6 cents |
+| Average time | 9 s | 10 s | 45 s |
 
-About three quarters of the price is writing the input to the cache, which is almost never read again. Without the cache `ask` and the team would be cheaper: about 1.8 and 25 cents. This is one run with three questions at a time, and two questions are too few for a reliable average of the team. [How to repeat it](benchmarks/README.md).
+At first these questions took 2.7, 4.0 and 29.7 cents on average. Claude writes what it reads to a cache, which costs more than reading as usual and pays off only if the same beginning is read again. Now `ask` does not use the cache, and the agent sends its steps as one conversation, so earlier steps come from the cache.
+
+This is one run with three questions at a time, and two questions are too few for a reliable average of the team. A part of the difference is chance: the most expensive question of the first run needed fewer steps in the second. [How to repeat it](benchmarks/README.md).
 
 ## Roadmap
 

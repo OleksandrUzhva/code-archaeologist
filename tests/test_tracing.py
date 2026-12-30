@@ -51,7 +51,9 @@ def set_keys(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def fake_agent(monkeypatch: pytest.MonkeyPatch, result: str, *replies: dict) -> None:
     turns = iter(agent.Turn(reply, 1000, 20) for reply in replies)
-    monkeypatch.setattr(agent, "MODELS", {"claude": lambda messages, tools: next(turns)})
+    monkeypatch.setattr(
+        agent, "MODELS", {"claude": lambda: nullcontext(lambda messages, tools: next(turns))}
+    )
     monkeypatch.setattr(agent, "repository_name", lambda path: "pallets/flask")
     monkeypatch.setattr(agent, "FUNCTIONS", {"get_commit": lambda repo, sha: result})
 
@@ -86,7 +88,8 @@ def test_mistake_of_the_model_is_marked(monkeypatch, spans) -> None:
 
 
 def test_failed_investigation_is_marked(monkeypatch, spans) -> None:
-    fake_agent(monkeypatch, "", {"role": "assistant", "content": ""})
+    empty = {"role": "assistant", "content": ""}
+    fake_agent(monkeypatch, "", empty, empty)
 
     with pytest.raises(agent.AgentError):
         agent.investigate("Why?", "/flask", "claude")
@@ -232,7 +235,9 @@ def test_without_an_address_steps_go_to_this_computer(monkeypatch) -> None:
 
 def test_price_and_parts_of_the_input_do_not_overlap(monkeypatch, spans) -> None:
     turn = agent.Turn(ANSWER, 1000, 20, written_tokens=300, cached_tokens=600, price=0.02)
-    monkeypatch.setattr(agent, "MODELS", {"claude": lambda messages, tools: turn})
+    monkeypatch.setattr(
+        agent, "MODELS", {"claude": lambda: nullcontext(lambda messages, tools: turn)}
+    )
     monkeypatch.setattr(agent, "repository_name", lambda path: "pallets/flask")
 
     agent.investigate("Why?", "/flask", "claude")

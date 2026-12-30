@@ -10,9 +10,9 @@ The replies are kept in files. --runs=2 repeats everything with new replies.
 import json
 import statistics
 import sys
-import time
 from concurrent.futures import ThreadPoolExecutor
 
+from agent_quality import WAY, remember_turns
 from answer_quality import FOLDER, remember, show
 from common import PROJECTS
 from word_search import load
@@ -23,29 +23,13 @@ from archaeologist.run_log import RunLog
 WORKERS = 6
 WAYS = ("without", "with")
 OPENING = {"get_pr": "number", "get_issue": "number", "get_commit": "sha"}
-ask_claude = agent.MODELS["claude"]
 
 
 def add_way(way: str, run: int) -> str:
     """Register the agent with its own set of tools and its own saved replies as a model."""
-
-    def ask(system: str, user: str, schema: dict, model: str) -> dict:
-        started = time.monotonic()
-        turn = ask_claude(json.loads(user), schema["tools"])
-        return vars(turn) | {"seconds": time.monotonic() - started}
-
-    ask_once = remember(ask)
-
-    def ask_saved(messages: list[dict], tools: list[dict]) -> agent.Turn:
-        if way == "without":
-            tools = [tool for tool in tools if tool["function"]["name"] != "follow_links"]
-        reply = ask_once(f"agent, run {run}", json.dumps(messages), {"tools": tools}, "claude")
-        seconds[messages[1]["content"]] = seconds.get(messages[1]["content"], 0) + reply["seconds"]
-        return agent.Turn(**{key: reply[key] for key in reply if key != "seconds"})
-
-    seconds = ask_saved.seconds = {}
     name = f"{way}-{run}"
-    agent.MODELS[name] = ask_saved
+    without = "follow_links" if way == "without" else ""
+    remember_turns(name, "claude", f"{WAY}, run {run}", without)
     return name
 
 

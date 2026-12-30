@@ -116,7 +116,7 @@ def test_long_result_is_cut(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_empty_answer_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake_model(monkeypatch, [say(" \n")])
+    fake_model(monkeypatch, [say(" \n"), say("")])
 
     with pytest.raises(agent.AgentError, match="empty answer"):
         agent.investigate("Why?", "/flask", "local")
@@ -181,7 +181,18 @@ def fake_claude(monkeypatch: pytest.MonkeyPatch, steps: list[dict]) -> list:
         sent.append((system, json.loads(user), schema))
         return {"text": json.dumps(next(left)), "input_tokens": 1, "output_tokens": 1}
 
+    class Conversation:
+        def __init__(self, system: str, schema: dict) -> None:
+            self.start = (system, schema)
+
+        def send(self, text: str) -> dict:
+            return chat(self.start[0], text, self.start[1])
+
+        def close(self) -> None:
+            sent.append("closed")
+
     monkeypatch.setattr(agent.claude, "chat", chat)
+    monkeypatch.setattr(agent.claude, "Conversation", Conversation)
     return sent
 
 
@@ -198,20 +209,39 @@ def test_claude_goes_through_the_same_loop(monkeypatch: pytest.MonkeyPatch) -> N
 
     assert found == Investigation("It is faster.", True, 2, 2)
 
-    rules, conversation, schema = sent[1]
+    first, second, end = sent
+    rules, conversation, schema = second
     assert rules.startswith(agent.SYSTEM)
     assert '"name": "get_issue"' in rules
-    assert [message["role"] for message in conversation] == ["user", "assistant", "tool"]
-    assert conversation[1] == ASK_COMMIT
-    assert conversation[2]["content"] == "abc in /flask of pallets/flask"
+    assert first[1] == [{"role": "user", "content": "Why?"}]
+    # Claude remembers the question and its own request, so it gets only the result.
+    [result] = conversation
+    assert (result["role"], result["content"]) == ("tool", "abc in /flask of pallets/flask")
     assert schema["properties"]["tool"]["enum"][-1] == "none"
+    assert end == "closed"
 
 
-def test_empty_answer_of_claude_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake_claude(monkeypatch, [{"tool": "none", "arguments": {}, "answer": ""}])
+def test_claude_is_closed_after_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent = fake_claude(
+        monkeypatch, [{"tool": "get_commit", "arguments": {"sha": "abc"}, "answer": ""}]
+    )
 
-    with pytest.raises(agent.AgentError, match="empty answer"):
+    def fail(repo: Repository, sha: str) -> str:
+        raise psycopg.OperationalError("connection refused")
+
+    monkeypatch.setattr(agent, "FUNCTIONS", {"get_commit": fail})
+
+    with pytest.raises(psycopg.OperationalError):
         agent.investigate("Why?", "/flask", "claude")
+    assert sent[-1] == "closed"
+
+
+def test_empty_answer_is_asked_for_once_more(monkeypatch: pytest.MonkeyPatch) -> None:
+    empty, answer = ({"tool": "none", "arguments": {}, "answer": text} for text in ("", "Faster."))
+    sent = fake_claude(monkeypatch, [empty, answer])
+
+    assert agent.investigate("Why?", "/flask", "claude").answer == "Faster."
+    assert sent[1][1] == [{"role": "user", "content": agent.EMPTY_REQUEST}]
 
 
 def test_claude_can_only_answer_after_the_limit(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -224,8 +254,10 @@ def test_claude_can_only_answer_after_the_limit(monkeypatch: pytest.MonkeyPatch)
 
     assert agent.investigate("Why?", "/flask", "claude").complete is False
 
-    rules, _, schema = sent[1]
+    rules, conversation, schema = sent[1]
     assert "get_commit" not in rules
+    # This is a new request, so it needs everything that was found.
+    assert [one["role"] for one in conversation] == ["user", "assistant", "tool", "user"]
     assert schema["properties"]["tool"]["enum"] == ["none"]
 
 
@@ -253,13 +285,15 @@ def test_log_has_every_step(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
 def test_log_keeps_the_steps_before_a_failure(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    fake_model(monkeypatch, [ASK_COMMIT, say("")])
+    fake_model(monkeypatch, [ASK_COMMIT, say(""), say("")])
     log = RunLog(tmp_path / "run.jsonl")
 
     with pytest.raises(agent.AgentError):
         agent.investigate("Why?", "/flask", "local", log)
 
     events = read_events(log)
-    assert [event["event"] for event in events] == ["start", "model", "tool", "model", "failure"]
+    # The second empty answer is the end.
+    names = [event["event"] for event in events]
+    assert names == ["start", "model", "tool", "model", "model", "failure"]
     assert events[-1]["kind"] == "AgentError"
     assert events[-1]["error"] == "The model returned an empty answer"

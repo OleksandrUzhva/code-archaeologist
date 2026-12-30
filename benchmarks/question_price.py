@@ -13,6 +13,7 @@ import statistics
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -45,16 +46,19 @@ def choose_questions(repos: dict[str, str]) -> list[dict]:
 def do_one(way: str, question: str, repo: str, path: str, file: Path) -> None:
     """Answer one question in a process of its own, so that the measurements do not mix."""
     requests = []
-    send = claude.chat
 
-    def chat(*args: object) -> dict:
-        started = time.monotonic()
-        reply = send(*args)
-        requests.append(reply | {"seconds": time.monotonic() - started})
-        return reply
+    def note(send: Callable[..., dict]) -> Callable[..., dict]:
+        def send_and_note(*args: object) -> dict:
+            started = time.monotonic()
+            reply = send(*args)
+            requests.append(reply | {"seconds": time.monotonic() - started})
+            return reply
 
-    # The agent takes the first one, all the others the second.
-    claude.chat = llm.MODELS["claude"] = chat
+        return send_and_note
+
+    # The agent takes the first two, all the others the last one.
+    claude.Conversation.send = note(claude.Conversation.send)
+    claude.chat = llm.MODELS["claude"] = note(claude.chat)
     started = time.monotonic()
     if way == "ask":
         answer.answer_question(question, "claude", repo)

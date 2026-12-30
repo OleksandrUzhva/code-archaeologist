@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import sys
 
 import pytest
 
@@ -85,3 +86,65 @@ def test_missing_or_slow_command_is_explained(monkeypatch, error, message) -> No
 
     with pytest.raises(claude.ClaudeError, match=message):
         claude.chat("", "", {})
+
+
+def test_text_that_is_read_once_is_not_cached(monkeypatch) -> None:
+    calls = fake_run(monkeypatch, json.dumps(GOOD))
+
+    claude.chat("", "", {})
+
+    assert calls[0][1]["env"]["DISABLE_PROMPT_CACHING"] == "1"
+
+
+def fake_command(monkeypatch, code: str) -> None:
+    """Replace the claude command with a small program."""
+    monkeypatch.setattr(claude, "build_command", lambda *args: [sys.executable, "-c", code])
+
+
+def test_conversation_sends_messages_to_one_program(monkeypatch) -> None:
+    # It counts the messages, so a program that was started again would answer 1 twice.
+    code = f"""
+import json, os, sys
+good = json.loads({json.dumps(GOOD)!r})
+for number, line in enumerate(sys.stdin, start=1):
+    text = json.loads(line)["message"]["content"]
+    print(json.dumps({{"type": "assistant"}}))
+    good["structured_output"] = [number, text, os.environ["FORCE_PROMPT_CACHING_5M"]]
+    good["total_cost_usd"] = number * number
+    print(json.dumps(good | {{"type": "result"}}), flush=True)
+"""
+    fake_command(monkeypatch, code)
+    talk = claude.Conversation("Be brief", {})
+
+    first, second = talk.send("Почему?"), talk.send("И когда?")
+    talk.close()
+
+    assert json.loads(first["text"]) == [1, "Почему?", "1"]
+    assert json.loads(second["text"]) == [2, "И когда?", "1"]
+    # The program reports 1 and then 4 for both messages together.
+    assert (first["price"], second["price"]) == (1, 3)
+    assert talk.process.poll() is not None
+
+
+@pytest.mark.parametrize(
+    "code, message",
+    [
+        ("import sys; sys.stdin.readline(); sys.exit('Not logged in')", "Not logged in"),
+        ("import time; time.sleep(60)", "no answer in 0.5 seconds"),
+    ],
+)
+def test_failures_of_a_conversation_are_explained(monkeypatch, code, message) -> None:
+    fake_command(monkeypatch, code)
+    monkeypatch.setattr(claude, "TIMEOUT", 0.5 if "sleep" in code else 20)
+    talk = claude.Conversation("", {})
+
+    with pytest.raises(claude.ClaudeError, match=message):
+        talk.send("Why?")
+    talk.close()
+
+
+def test_conversation_without_the_command_is_explained(monkeypatch) -> None:
+    monkeypatch.setattr(claude, "build_command", lambda *args: ["no-such-command"])
+
+    with pytest.raises(claude.ClaudeError, match="not installed"):
+        claude.Conversation("", {})

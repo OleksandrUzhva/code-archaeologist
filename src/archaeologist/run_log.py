@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from archaeologist.redact import redact
+
 FOLDER = Path("logs")
 
 
@@ -15,10 +17,13 @@ class RunLog:
     path: Path
 
     def write(self, event: str, **details: object) -> None:
-        """Add an event at once: if the program stops, everything before that is already saved."""
+        """Add an event at once: if the program stops, everything before that is already saved.
+
+        Logs are easy to share, so passwords and keys are hidden.
+        """
         record = {"time": datetime.now(UTC).isoformat(timespec="seconds"), "event": event}
         with self.path.open("a", encoding="utf-8") as file:
-            file.write(json.dumps(record | details, ensure_ascii=False) + "\n")
+            file.write(json.dumps(redact(record | details), ensure_ascii=False) + "\n")
 
 
 def create_log(folder: Path = FOLDER) -> RunLog:

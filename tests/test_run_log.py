@@ -26,3 +26,14 @@ def test_every_investigation_gets_its_own_file(tmp_path: Path) -> None:
     assert folder.is_dir()
     assert first.path != second.path
     assert first.path.suffix == ".jsonl"
+
+
+def test_secrets_do_not_get_into_the_file(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("GITHUB_TOKEN", 'our "secret" token')
+    stranger = "ghp_" + "a1B2" * 9
+    log = RunLog(tmp_path / "run.jsonl")
+
+    log.write("tool", arguments={"query": 'our "secret" token'}, result=f"token={stranger}")
+
+    record = json.loads(log.path.read_text(encoding="utf-8"))
+    assert (record["arguments"], record["result"]) == ({"query": "***"}, "token=***")

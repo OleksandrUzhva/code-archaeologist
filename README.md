@@ -221,7 +221,7 @@ docker compose --env-file .env.langfuse -f observability/langfuse.yml up -d --wa
 
 Copy `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` from `.env.langfuse` to `.env`, and the next question appears on http://localhost:3000. The email and the password for the website are in `.env.langfuse` too.
 
-The steps contain texts and code of the repository. They go to the address in `LANGFUSE_BASE_URL`, by default to your own computer. If Langfuse is not running, the command warns about it and answers as usual.
+The steps contain texts and code of the repository. They go to the address in `LANGFUSE_BASE_URL`, by default to your own computer. Passwords and keys are replaced with `***` there and in the files of `logs`: the values of your own settings, and keys of strangers in issues if they have a well-known form, such as `ghp_...`. An ordinary password of a stranger cannot be recognized. If Langfuse is not running, the command warns about it and answers as usual.
 
 `make eval` sends the graded answers of `ask` there too, in the environment `evaluation`. Every tree has the grade `judge` with the reason, so you can filter the wrong answers and see what the search found and what the model got. A step called `saved reply` was read from a file: it took no time and no tokens in that run.
 
@@ -354,7 +354,7 @@ What protects the answers:
 - [x] Investigation agent with tools
 - [x] Link graph between commits, PRs and issues
 - [x] Multi-agent orchestration (an experiment)
-- [ ] Tracing, cost control, prompt injection protection
+- [x] Tracing, cost control, prompt injection protection
 - [ ] MCP server and web interface
 
 ## Design decisions

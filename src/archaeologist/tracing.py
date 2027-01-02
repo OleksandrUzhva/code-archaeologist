@@ -10,6 +10,8 @@ from contextlib import contextmanager
 import httpx2
 from langfuse import Langfuse
 
+from archaeologist.redact import redact, redact_text
+
 # Without an address the library would send everything to the cloud of Langfuse.
 DEFAULT_URL = "http://localhost:3000"
 TIMEOUT = 5
@@ -42,8 +44,14 @@ def start_tracing(environment: str = "default") -> str | None:
         base_url=url,
         timeout=TIMEOUT,
         environment=environment,
+        mask=mask,
     )
     return None
+
+
+def mask(*, data: object, **other: object) -> object:
+    """Hide passwords and keys. Langfuse calls it for every input, output and metadata."""
+    return redact(data)
 
 
 def stop_tracing() -> None:
@@ -64,11 +72,22 @@ def trace(name: str, kind: str, **details: object) -> Iterator[Callable[..., obj
     if client is None:
         yield lambda **later: None
         return
+    failure = None
     with client.start_as_current_observation(name=name, as_type=kind, **details) as step:
-        yield step.update
+        try:
+            yield step.update
+        except Exception as error:
+            # An error that leaves this block is recorded as it is, without the mask.
+            failure = error
+            message = redact_text(f"{type(error).__name__}: {error}")
+            step.update(level="ERROR", status_message=message)
+    if failure:
+        raise failure
 
 
 def score(name: str, value: str, reason: str) -> None:
     """Attach a grade to the current tree, so that bad answers can be found by it."""
     if client:
-        client.score_current_trace(name=name, value=value, data_type="CATEGORICAL", comment=reason)
+        client.score_current_trace(
+            name=name, value=value, data_type="CATEGORICAL", comment=redact_text(reason)
+        )

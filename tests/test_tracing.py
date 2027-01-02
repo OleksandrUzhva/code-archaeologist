@@ -33,6 +33,7 @@ def spans(monkeypatch: pytest.MonkeyPatch):
         secret_key="sk-lf-test",
         span_exporter=exporter,
         tracer_provider=TracerProvider(),
+        mask=tracing.mask,
     )
     monkeypatch.setattr(tracing, "client", client)
 
@@ -95,6 +96,25 @@ def test_failed_investigation_is_marked(monkeypatch, spans) -> None:
         agent.investigate("Why?", "/flask", "claude")
 
     assert spans()[0].status.status_code == StatusCode.ERROR
+
+
+def test_secrets_do_not_get_into_the_steps(monkeypatch, spans) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", "correct-horse")
+
+    with pytest.raises(ValueError, match="correct-horse"):  # the program itself sees the error
+        with tracing.trace(
+            "step", "span", input=["correct-horse"], metadata={"a": "correct-horse"}
+        ):
+            with tracing.trace("inner", "tool") as note:
+                note(output={"text": "correct-horse"})
+                raise ValueError("no access with correct-horse")
+
+    steps = spans()
+    assert len(steps) == 2
+    assert all(step.status.status_code == StatusCode.ERROR for step in steps)
+    sent = " ".join(step.to_json() for step in steps)
+    assert "correct-horse" not in sent
+    assert "no access with ***" in sent
 
 
 def test_team_has_a_branch_for_every_role(monkeypatch, spans) -> None:
@@ -231,6 +251,7 @@ def test_without_an_address_steps_go_to_this_computer(monkeypatch) -> None:
     tracing.start_tracing()
 
     assert created["base_url"] == "http://localhost:3000"
+    assert created["mask"] is tracing.mask
 
 
 def test_price_and_parts_of_the_input_do_not_overlap(monkeypatch, spans) -> None:

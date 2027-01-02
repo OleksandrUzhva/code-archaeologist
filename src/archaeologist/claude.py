@@ -7,6 +7,8 @@ import tempfile
 import time
 from threading import Timer
 
+from archaeologist.redact import is_secret_name
+
 MODEL = "sonnet"
 TIMEOUT = 180
 
@@ -134,8 +136,11 @@ def build_command(system: str, schema: dict, model: str) -> list[str]:
 
 def build_env(cache: dict[str, str]) -> dict[str, str]:
     # With this key every request would be paid for separately instead of using the subscription.
+    # Our other secrets are not its business either. Its own settings stay.
     return {
-        name: value for name, value in os.environ.items() if name != "ANTHROPIC_API_KEY"
+        name: value
+        for name, value in os.environ.items()
+        if name.startswith("CLAUDE") or not is_secret_name(name)
     } | cache
 
 

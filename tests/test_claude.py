@@ -47,6 +47,8 @@ def test_answer_has_the_same_format_as_the_local_model(monkeypatch) -> None:
 
 def test_claude_gets_no_tools_and_no_paid_key(monkeypatch) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "secret")
+    monkeypatch.setenv("GITHUB_TOKEN", "secret")
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "needed to sign in")
     calls = fake_run(monkeypatch, json.dumps(GOOD))
 
     claude.chat("", "", {})
@@ -54,6 +56,8 @@ def test_claude_gets_no_tools_and_no_paid_key(monkeypatch) -> None:
     [(command, options)] = calls
     assert command[command.index("--tools") + 1] == ""
     assert "ANTHROPIC_API_KEY" not in options["env"]
+    assert "GITHUB_TOKEN" not in options["env"]
+    assert "CLAUDE_CODE_OAUTH_TOKEN" in options["env"]
 
 
 @pytest.mark.parametrize(

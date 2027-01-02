@@ -1,8 +1,24 @@
 """Connection to the PostgreSQL database."""
 
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 import psycopg
+
+# Every thread has its own value, so one investigation does not limit another.
+only_reading = ContextVar("only_reading", default=False)
+
+
+@contextmanager
+def read_only() -> Iterator[None]:
+    """Make PostgreSQL refuse any change through the connections opened inside "with"."""
+    previous = only_reading.set(True)
+    try:
+        yield
+    finally:
+        only_reading.reset(previous)
 
 
 def connect() -> psycopg.Connection:
@@ -14,6 +30,7 @@ def connect() -> psycopg.Connection:
         password=os.environ["POSTGRES_PASSWORD"],
         dbname=os.environ["POSTGRES_DB"],
         connect_timeout=5,
+        options="-c default_transaction_read_only=on" if only_reading.get() else "",
     )
 
 

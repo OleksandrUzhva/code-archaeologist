@@ -150,6 +150,20 @@ def test_ask_prints_statements_with_quotes_and_links(monkeypatch, capsys):
     )
 
 
+def test_ask_warns_about_a_text_that_nobody_accepted(monkeypatch, capsys):
+    issue = Source("issue 5", "Slow", "https://example.com", "It is slow", from_anybody=True)
+    statements = [Statement("Slow", "It is slow", issue, True), Statement("x", "y", SOURCE, True)]
+    monkeypatch.setattr(
+        cli, "answer_question", lambda question, model, repo, saving: Reply(statements, [SOURCE])
+    )
+
+    run(monkeypatch, "ask", "why?")
+
+    output = capsys.readouterr().out
+    assert output.startswith('Slow [issue 5]\n  "It is slow"\n  NOTE: nobody has accepted')
+    assert output.count("NOTE") == 1
+
+
 def test_ask_admits_that_there_is_no_answer(monkeypatch, capsys):
     monkeypatch.setattr(
         cli, "answer_question", lambda question, model, repo, saving: Reply([], [SOURCE])

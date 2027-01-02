@@ -83,6 +83,19 @@ def test_closed_issue_follows_its_record_once(conn, monkeypatch) -> None:
     assert sources[1].url == "https://github.com/pallets/flask/issues/5"
 
 
+def test_only_accepted_texts_are_trusted(conn, monkeypatch) -> None:
+    code = CodeResult(NAME, "app.py", "load(path)", 3, 9, "def load(path): ...", 0.5)
+    found = [make("pull request", number) for number in "789"] + [make("commit", "def")]
+
+    sources = collect(monkeypatch, *found, code=(code,))
+
+    assert [source.label for source in sources if source.from_anybody] == [
+        "issue 5",
+        "PR 8",
+        "PR 9",
+    ]
+
+
 def test_mentioned_issue_is_not_added(conn, monkeypatch) -> None:
     sources = collect(monkeypatch, make("pull request", "8"))
 

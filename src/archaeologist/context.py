@@ -48,6 +48,8 @@ class Source:
     title: str
     url: str
     text: str
+    # Nobody has accepted this text: an issue or a pull request that was not merged.
+    from_anybody: bool = False
 
 
 # The queries already put the right records first. The reranker made the order worse, because it
@@ -101,11 +103,12 @@ def describe_history(conn: psycopg.Connection, records: list[Result]) -> list[So
         text = record.text.strip()[:MAX_RECORD_CHARS]
         if record.kind == "commit":
             label = f"commit {record.id[:8]}"
-            state = f"{record.date:%Y-%m-%d}"
+            state, merged = f"{record.date:%Y-%m-%d}", True
         else:
             label = f"PR {record.id}"
-            state = describe_state(conn, record)
-        sources.append(Source(label, record.title, record.url, f"[{label}] {state}\n{text}"))
+            state, merged = describe_state(conn, record)
+        text = f"[{label}] {state}\n{text}"
+        sources.append(Source(label, record.title, record.url, text, from_anybody=not merged))
 
         kind = record.kind.replace(" ", "_")
         issues = conn.execute(FIND_CLOSED_ISSUES, [record.repository, kind, record.id])
@@ -116,13 +119,14 @@ def describe_history(conn: psycopg.Connection, records: list[Result]) -> list[So
             used_issues.add((record.repository, number))
             text = f"[issue {number}] solved by {label}\n{title}\n{body.strip()[:MAX_ISSUE_CHARS]}"
             url = f"https://github.com/{record.repository}/issues/{number}"
-            sources.append(Source(f"issue {number}", title, url, text))
+            sources.append(Source(f"issue {number}", title, url, text, from_anybody=True))
     return sources
 
 
-def describe_state(conn: psycopg.Connection, record: Result) -> str:
+def describe_state(conn: psycopg.Connection, record: Result) -> tuple[str, bool]:
+    """Return the state of the pull request in words and whether it was accepted."""
     state, merged_at = conn.execute(FIND_STATE, [record.repository, int(record.id)]).fetchone()
-    return format_state(state, record.date, merged_at)
+    return format_state(state, record.date, merged_at), merged_at is not None
 
 
 def format_state(state: str, created_at: datetime, merged_at: datetime | None) -> str:

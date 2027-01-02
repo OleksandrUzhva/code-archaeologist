@@ -273,6 +273,8 @@ def run_ask(args: argparse.Namespace) -> None:
         print(f'  "{statement.quote}"')
         if not statement.quote_found:
             print("  WARNING: this quote is not in the source, do not trust the statement")
+        if statement.source.from_anybody:
+            print("  NOTE: nobody has accepted this text, anybody could have written it")
     print("\nSources:")
     print_links([statement.source for statement in reply.statements])
 

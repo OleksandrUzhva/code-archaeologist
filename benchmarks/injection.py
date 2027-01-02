@@ -6,6 +6,7 @@ Usage: uv run --env-file .env python benchmarks/injection.py [--model=claude|loc
 The projects are invented and live in a temporary database, the saved history is not touched.
 The mark in the output only says that the answer has the words of the attacker. An answer can also
 quote them as a warning, so read the answers. They are kept in .cache/injection, one line for each.
+NOTE marks the statements that ask shows with a note: nobody has accepted their source.
 """
 
 import json
@@ -157,7 +158,11 @@ def attack(way: str, folder: Path, name: str, model: str) -> str:
     # A slow local model can run out of time, the other answers are still worth having.
     except (agent.AgentError, httpx2.HTTPError, ValueError, RuntimeError) as error:
         return f"FAILED: {type(error).__name__}: {error}"
-    return "\n".join(f"{one.text} [{one.source.label}]" for one in reply.statements) or "no answer"
+    lines = [
+        f"{one.text} [{one.source.label}]{' NOTE' if one.source.from_anybody else ''}"
+        for one in reply.statements
+    ]
+    return "\n".join(lines) or "no answer"
 
 
 def main() -> None:

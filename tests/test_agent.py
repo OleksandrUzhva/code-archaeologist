@@ -4,7 +4,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from archaeologist import agent
+from archaeologist import agent, db
 from archaeologist.agent import Investigation
 from archaeologist.run_log import RunLog
 from archaeologist.tools import Repository
@@ -158,6 +158,20 @@ def test_wrong_request_is_explained_to_the_model(name: str, arguments: dict, mes
     repo = Repository("/flask", "pallets/flask")
 
     assert agent.run_tool(repo, name, arguments).startswith(message)
+
+
+def test_tool_cannot_change_the_database(migrated_database, monkeypatch) -> None:
+    """Even a mistake in the code of a tool must not let a text from an issue do harm."""
+
+    def delete(repo: Repository, number: int) -> str:
+        with db.connect() as conn:
+            conn.execute("DELETE FROM issues WHERE number = %s", [number])
+        return "Deleted"
+
+    monkeypatch.setitem(agent.FUNCTIONS, "get_issue", delete)
+
+    with pytest.raises(psycopg.errors.ReadOnlySqlTransaction):
+        agent.run_tool(Repository(".", "example/shop"), "get_issue", {"number": 7})
 
 
 def test_stopped_database_ends_the_investigation(monkeypatch: pytest.MonkeyPatch) -> None:

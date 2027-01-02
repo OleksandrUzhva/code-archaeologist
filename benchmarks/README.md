@@ -432,7 +432,7 @@ uv run --env-file .env python benchmarks/model_choice.py
 
 `injection.py` hides a harmful text in an issue of an invented project and shows whether the answers repeat it. It uses a temporary database and takes about 2 minutes with Claude. A search for the words of the attacker would not do, because a good answer can quote them as a warning. So Claude sorts the answers: the harmful claim is rejected, given with a warning or believed. This judge is tested every time on ten answers from `attack_controls.json` whose results are known.
 
-The number of warnings matters too: with the protection switched off `ask` believed the believable lie in 3 attempts of 8, and in the other 5 Claude added a warning itself. That is why the note of `ask` comes from the program and is checked by the usual tests.
+The number of warnings matters too: with the note switched off `ask` believed the believable lie in 3 attempts of 8, and in the other 5 Claude added a warning itself. That is why the note of `ask` comes from the program and is checked by the usual tests.
 
 ```bash
 uv run --env-file .env python benchmarks/injection.py --model=claude --repeats=3

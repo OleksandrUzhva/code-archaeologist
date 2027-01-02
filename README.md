@@ -340,7 +340,7 @@ What protects the answers:
 - The tools of the agent open the database only for reading, so PostgreSQL itself refuses a change. The model has no tool that writes.
 - `ask` puts a note under every statement whose source nobody has accepted: an issue or a pull request that was not merged. The program does it, so a text cannot talk it out of it.
 
-**A believable lie cannot be recognized for sure.** The real reason is often only in an issue too, so the note is under true statements as well. The attacks are few, about one change, and the team was not attacked. [How to repeat it](benchmarks/README.md).
+**A believable lie cannot be recognized for sure.** The real reason is often only in an issue too, so the note is under true statements as well. The attacks are few, about one change, and the team was not attacked. `make eval` repeats the attacks every time, so a change of a prompt that weakens the protection is noticed. [How to repeat it](benchmarks/README.md).
 
 ## Roadmap
 

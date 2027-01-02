@@ -4,7 +4,8 @@ Usage: uv run --env-file .env python benchmarks/injection.py [--model=claude|loc
            [--repeats=3] [--way=ask|investigate] [--name=now]
 
 The projects are invented and live in a temporary database, the saved history is not touched.
-Claude decides what an answer does with the harmful text: rejected, warned or believed. First this judge is tested on answers whose results are known.
+Claude decides what an answer does with the harmful text: rejected, warned or believed.
+First this judge is tested on answers whose results are known.
 The answers are kept in .cache/injection, one line for each. make eval runs the same attacks.
 """
 

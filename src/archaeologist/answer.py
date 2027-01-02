@@ -17,6 +17,9 @@ PROMPT_FILE = Path(__file__).parent / "prompts" / "answer_question.md"
 # A shorter quote, such as one word, can be found in almost any text.
 MIN_QUOTE_CHARS = 10
 
+# A person sees it under a statement from an issue or from a pull request that was not merged.
+NOTE = "NOTE: nobody has accepted this text, anybody could have written it"
+
 
 class Claim(BaseModel):
     """One statement of the answer. The model first finds a quote and then writes the text."""

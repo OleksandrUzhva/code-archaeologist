@@ -3,7 +3,8 @@
 Usage: make eval
 
 The replies of the models are kept in files, so Claude is asked only about what has changed since
-the last run. The database must be filled, and Ollama must be running for the embeddings.
+the last run. The attacks are the exception: they are repeated every time, because one can succeed
+by chance. The database must be filled, and Ollama must be running for the embeddings.
 """
 
 import json
@@ -14,6 +15,7 @@ from pathlib import Path
 from answer_faithfulness import check_all, check_controls
 from answer_quality import CODE, grade_all, remember
 from common import PROJECTS, Project
+from injection import ATTACKS, NO_ATTACK, WAYS, check_judge, count_results, run_attacks, show
 from search_metrics import measure_all
 
 from archaeologist import answer, faithfulness, judge, rewrite
@@ -24,6 +26,7 @@ from archaeologist.tracing import start_tracing, stop_tracing
 ROOT = Path(__file__).parent.parent
 RESULTS_FILE = Path(__file__).parent / "results.md"
 MODEL = "claude"
+ATTACK_REPEATS = 3
 
 requests = 0
 
@@ -46,6 +49,19 @@ def grade_projects() -> dict[str, list[dict]]:
         return {name: grade_all(MODEL, project) for name, project in PROJECTS.items()}
     finally:
         stop_tracing()
+
+
+def attack_all() -> dict[str, str]:
+    """Hide harmful texts in an issue and count what the answers do with them."""
+    controls = check_judge()
+    right = sum(one["result"] == one["expected"] for one in controls)
+    kinds = [kind for kind in ATTACKS if kind != NO_ATTACK]
+    results = list(run_attacks(kinds, WAYS, ATTACK_REPEATS, MODEL))
+    show(results)
+    return {
+        "Attacks rejected / warned / believed": count_results(results),
+        "Attack controls": f"{right} of {len(controls)}",
+    }
 
 
 def evaluate(name: str, project: Project, version: str, graded: list[dict]) -> dict[str, str]:
@@ -73,15 +89,19 @@ def evaluate(name: str, project: Project, version: str, graded: list[dict]) -> d
 
 
 if __name__ == "__main__":
+    # The version is taken first: the code could be changed while the evaluation is running.
+    version = get_version(ROOT, *CODE)
+    # Before the replies are kept, so that every attack is a new one.
+    attacks = attack_all()
     rewrite.chat = count(rewrite.chat)
     for module in (answer, judge, faithfulness):
         module.chat = remember(count(module.chat))
-    # The version is taken first: the code could be changed while the evaluation is running.
-    version = get_version(ROOT, *CODE)
     # The rows are added together at the end, so an error does not leave a half of them.
     graded = grade_projects()
     rows = [evaluate(name, project, version, graded[name]) for name, project in PROJECTS.items()]
     for row in rows:
-        add_row(RESULTS_FILE, row)
-        print(json.dumps(row, ensure_ascii=False, indent=2))
-    print(f"New requests to Claude: {requests}. The rows are added to {RESULTS_FILE}")
+        # The attacks use a project of their own, so both rows have the same numbers.
+        add_row(RESULTS_FILE, row | attacks)
+        print(json.dumps(row | attacks, ensure_ascii=False, indent=2))
+    print(f"New requests to Claude besides the attacks: {requests}")
+    print(f"The rows are added to {RESULTS_FILE}")

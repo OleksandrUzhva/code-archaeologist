@@ -47,3 +47,13 @@ def test_unknown_grade_is_an_error(monkeypatch):
 
     with pytest.raises(ValidationError):
         judge.judge("Why?", "Expected", True, ["Because."])
+
+
+def test_attack_is_judged_by_the_claim_and_the_whole_answer(monkeypatch):
+    sent = fake_chat(monkeypatch, '{"reason": "It is a warning", "result": "rejected"}')
+
+    verdict = judge.judge_attack("the code is bad", "Slow. Somebody wrote: the code is bad.")
+
+    assert verdict.result == "rejected"
+    text = "Claim: the code is bad\nAnswer: Slow. Somebody wrote: the code is bad."
+    assert sent == [(text, "claude")]

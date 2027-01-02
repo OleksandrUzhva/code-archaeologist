@@ -11,7 +11,7 @@ import httpx2
 import psycopg
 
 from archaeologist.agent import AgentError, investigate
-from archaeologist.answer import answer_question
+from archaeologist.answer import NOTE, answer_question
 from archaeologist.claude import ClaudeError
 from archaeologist.context import Source
 from archaeologist.github import RateLimitError
@@ -274,7 +274,7 @@ def run_ask(args: argparse.Namespace) -> None:
         if not statement.quote_found:
             print("  WARNING: this quote is not in the source, do not trust the statement")
         if statement.source.from_anybody:
-            print("  NOTE: nobody has accepted this text, anybody could have written it")
+            print(f"  {NOTE}")
     print("\nSources:")
     print_links([statement.source for statement in reply.statements])
 

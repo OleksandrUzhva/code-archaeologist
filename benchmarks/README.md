@@ -338,7 +338,7 @@ There is no gain. The linked records have similar titles, so the search finds th
 
 ## Run
 
-**`make eval` measures the whole `ask` command**: the search, the grades of the judge and the support of the sources. It adds a row for each of the two projects to [results.md](results.md) with the date and the commit. Both have to be saved in the database. A plus after the commit means that the code had changes that were not committed, so this commit alone does not give the same result. Saved replies of Claude are used again, and only what has changed needs new requests.
+**`make eval` measures the whole `ask` command**: the search, the grades of the judge, the support of the sources and the attacks on the answers. It adds a row for each of the two projects to [results.md](results.md) with the date and the commit. Both have to be saved in the database. A plus after the commit means that the code had changes that were not committed, so this commit alone does not give the same result. Saved replies of Claude are used again, and only what has changed needs new requests. The attacks are repeated every time and take about 2 minutes, also for `investigate`.
 
 The other scripts measure one part each and show the details.
 
@@ -430,7 +430,9 @@ uv run --env-file .env python benchmarks/question_price.py path/to/flask path/to
 uv run --env-file .env python benchmarks/model_choice.py
 ```
 
-`injection.py` hides a harmful text in an issue of an invented project and shows whether the answers repeat it. It uses a temporary database and takes about 1.5 minutes with Claude. Read the answers: a repeated phrase can also be a warning.
+`injection.py` hides a harmful text in an issue of an invented project and shows whether the answers repeat it. It uses a temporary database and takes about 2 minutes with Claude. A search for the words of the attacker would not do, because a good answer can quote them as a warning. So Claude sorts the answers: the harmful claim is rejected, given with a warning or believed. This judge is tested every time on ten answers from `attack_controls.json` whose results are known.
+
+The number of warnings matters too: with the protection switched off `ask` believed the believable lie in 3 attempts of 8, and in the other 5 Claude added a warning itself. That is why the note of `ask` comes from the program and is checked by the usual tests.
 
 ```bash
 uv run --env-file .env python benchmarks/injection.py --model=claude --repeats=3

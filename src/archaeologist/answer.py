@@ -1,6 +1,7 @@
 """Answer a question about the history and tie every statement to its source."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from pydantic import BaseModel, Field
@@ -8,6 +9,7 @@ from pydantic import BaseModel, Field
 from archaeologist.context import Source, collect
 from archaeologist.llm import DEFAULT_MODEL, chat
 from archaeologist.rewrite import rewrite
+from archaeologist.saved import Saving, get_reply
 from archaeologist.tracing import trace
 
 PROMPT_FILE = Path(__file__).parent / "prompts" / "answer_question.md"
@@ -45,17 +47,26 @@ class Reply:
     # An empty list means that the sources do not answer the question.
     statements: list[Statement]
     sources: list[Source]
+    # When the model wrote the answer, if it was saved before. None means just now.
+    saved_at: datetime | None = None
 
 
-def answer_question(question: str, model: str = DEFAULT_MODEL, repo: str | None = None) -> Reply:
+def answer_question(
+    question: str,
+    model: str = DEFAULT_MODEL,
+    repo: str | None = None,
+    saving: Saving | None = None,
+) -> Reply:
     """Collect the sources for the question and answer from them."""
     with trace("ask", "agent", input=question, metadata={"repository": repo}) as note:
         with trace("rewrite the question", "span"):
-            queries = rewrite(question, model, repo)
+            queries = rewrite(question, model, repo, saving)
         sources = collect(question, queries, repo)
-        statements = answer_from(question, sources, model) if sources else []
+        statements, saved_at = [], None
+        if sources:
+            statements, saved_at = find_answer(question, sources, model, saving)
         note(output=describe_answer(statements))
-    return Reply(statements, sources)
+    return Reply(statements, sources, saved_at)
 
 
 def describe_answer(statements: list[Statement]) -> str:
@@ -67,10 +78,27 @@ def answer_from(
     question: str, sources: list[Source], model: str = DEFAULT_MODEL
 ) -> list[Statement]:
     """Ask the model to answer the question from these sources and check its quotes."""
+    statements, _ = find_answer(question, sources, model)
+    return statements
+
+
+def find_answer(
+    question: str, sources: list[Source], model: str, saving: Saving | None = None
+) -> tuple[list[Statement], datetime | None]:
+    """Take the saved answer from the same sources or ask the model, and say when it was saved."""
     rules = PROMPT_FILE.read_text(encoding="utf-8").strip()
+    prompt, schema = build_prompt(question, sources), build_schema(sources)
+
+    def parse(text: str) -> list[Statement]:
+        return read_statements(text, sources)
+
     with trace("answer", "span"):
-        reply = chat(rules, build_prompt(question, sources), build_schema(sources), model)
-    answer = Answer.model_validate_json(reply["text"])
+        return get_reply(saving, chat, parse, rules, prompt, schema, model)
+
+
+def read_statements(text: str, sources: list[Source]) -> list[Statement]:
+    """Tie every claim of the model to its source and check the quotes."""
+    answer = Answer.model_validate_json(text)
     if not answer.answered:
         return []
     by_label = {source.label: source for source in sources}

@@ -16,6 +16,7 @@ TABLES = {
     "issues",
     "comments",
     "links",
+    "saved_replies",
 }
 
 

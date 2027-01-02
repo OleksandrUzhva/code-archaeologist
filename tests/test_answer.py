@@ -35,7 +35,7 @@ def test_prompt_has_the_sources_and_then_the_question():
 
 
 def test_statement_leads_to_its_source(monkeypatch):
-    monkeypatch.setattr(answer, "rewrite", lambda question, model, repo: ["query"])
+    monkeypatch.setattr(answer, "rewrite", lambda question, model, repo, saving: ["query"])
     monkeypatch.setattr(
         answer, "collect", lambda question, queries, repo: SOURCES if queries == ["query"] else []
     )
@@ -92,7 +92,7 @@ def test_model_can_say_that_there_is_no_answer(monkeypatch):
 
 
 def test_model_is_not_asked_without_sources(monkeypatch):
-    monkeypatch.setattr(answer, "rewrite", lambda question, model, repo: ["query"])
+    monkeypatch.setattr(answer, "rewrite", lambda question, model, repo, saving: ["query"])
     monkeypatch.setattr(answer, "collect", lambda question, queries, repo: [])
     monkeypatch.setattr(answer, "chat", lambda *args, **kwargs: pytest.fail("the model was asked"))
 

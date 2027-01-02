@@ -137,7 +137,7 @@ def test_ask_prints_statements_with_quotes_and_links(monkeypatch, capsys):
         Statement("It is fast", "made up", SOURCE, False),
     ]
     monkeypatch.setattr(
-        cli, "answer_question", lambda question, model, repo: Reply(statements, [SOURCE])
+        cli, "answer_question", lambda question, model, repo, saving: Reply(statements, [SOURCE])
     )
 
     run(monkeypatch, "ask", "why?")
@@ -151,7 +151,9 @@ def test_ask_prints_statements_with_quotes_and_links(monkeypatch, capsys):
 
 
 def test_ask_admits_that_there_is_no_answer(monkeypatch, capsys):
-    monkeypatch.setattr(cli, "answer_question", lambda question, model, repo: Reply([], [SOURCE]))
+    monkeypatch.setattr(
+        cli, "answer_question", lambda question, model, repo, saving: Reply([], [SOURCE])
+    )
 
     run(monkeypatch, "ask", "why?")
 
@@ -160,15 +162,31 @@ def test_ask_admits_that_there_is_no_answer(monkeypatch, capsys):
     assert output.endswith("The closest sources:\n" + LINK)
 
 
+def test_ask_says_that_the_answer_was_saved(monkeypatch, capsys):
+    asked = []
+
+    def answer(question, model, repo, saving):
+        asked.append(saving.fresh)
+        return Reply([], [SOURCE], None if saving.fresh else datetime(2026, 5, 1))
+
+    monkeypatch.setattr(cli, "answer_question", answer)
+
+    run(monkeypatch, "ask", "why?")
+    assert capsys.readouterr().out.startswith("Saved answer from 2026-05-01")
+    run(monkeypatch, "ask", "why?", "--fresh")
+    assert "Saved answer" not in capsys.readouterr().out
+    assert asked == [False, True]
+
+
 def test_ask_without_records_suggests_to_run_index(monkeypatch):
-    monkeypatch.setattr(cli, "answer_question", lambda question, model, repo: Reply([], []))
+    monkeypatch.setattr(cli, "answer_question", lambda question, model, repo, saving: Reply([], []))
 
     with pytest.raises(SystemExit, match="Run: archaeologist index"):
         run(monkeypatch, "ask", "why?")
 
 
 def test_ask_explains_that_the_model_is_unavailable(monkeypatch):
-    def fail(question, model, repo):
+    def fail(question, model, repo, saving):
         raise httpx2.ConnectError("refused")
 
     monkeypatch.setattr(cli, "answer_question", fail)
@@ -247,7 +265,7 @@ def test_missing_reranker_is_explained(monkeypatch, name, args):
 def test_ask_passes_the_model_and_explains_its_failure(monkeypatch, args, model):
     calls = []
 
-    def fail(question, model, repo):
+    def fail(question, model, repo, saving):
         calls.append(model)
         raise ClaudeError("limit reached")
 

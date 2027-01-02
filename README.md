@@ -321,6 +321,8 @@ Would a cheaper model do? The same 43 questions about both projects, one run, al
 
 Haiku answers worse and sometimes explains changes that were never made. With its search queries a right record reached the model in 29 questions of 35 instead of 32. Two answers of difference can be chance, but a lost record is invisible to the reader, so Sonnet does both.
 
+`ask` keeps its answers in the database, so a repeated question is free. Ten questions asked twice: the second time all ten answers were saved ones, in 1.4 s on average and without a request to the model. The start of the program itself is not counted. A saved answer is used only if everything the model would read is the same: the rules, the question and the records that were found. When a pull request among them gets merged, the model answers again. To ask it again anyway, add `--fresh`. Investigations are not saved.
+
 ## Roadmap
 
 - [x] Project skeleton

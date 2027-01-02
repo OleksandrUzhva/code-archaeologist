@@ -20,6 +20,7 @@ from archaeologist.llm import DEFAULT_MODEL, MODELS
 from archaeologist.repositories import choose_repository
 from archaeologist.rerank import RerankerError
 from archaeologist.run_log import create_log
+from archaeologist.saved import Saving
 from archaeologist.search import WAYS, Filters, search, search_code
 from archaeologist.signals import find_changed_together, find_linked_issues
 from archaeologist.summarize import summarize_all
@@ -85,6 +86,9 @@ def main() -> None:
     )
     command.add_argument(
         "--repo", metavar="NAME", help="saved repository, such as flask, if there are several"
+    )
+    command.add_argument(
+        "--fresh", action="store_true", help="ask the model again instead of using a saved answer"
     )
     command.set_defaults(run=run_ask)
 
@@ -246,7 +250,7 @@ def run_ask(args: argparse.Namespace) -> None:
     repo = get_repository(args.repo)
     try:
         with send_steps():
-            reply = answer_question(args.question, args.model, repo)
+            reply = answer_question(args.question, args.model, repo, saving=Saving(args.fresh))
     except ClaudeError as error:
         sys.exit(
             f"Claude is unavailable: {error}. "
@@ -258,6 +262,8 @@ def run_ask(args: argparse.Namespace) -> None:
         sys.exit(f"The model gave no usable answer: {error}")
     if not reply.sources:
         sys.exit("There is nothing to search in. Run: archaeologist index")
+    if reply.saved_at:
+        print(f"Saved answer from {reply.saved_at:%Y-%m-%d}, to ask the model again: --fresh\n")
     if not reply.statements:
         print("The history that was found does not answer this question.\n\nThe closest sources:")
         print_links(reply.sources)

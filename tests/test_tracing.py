@@ -152,7 +152,7 @@ def test_ask_shows_what_the_model_got_and_the_grade(monkeypatch, spans) -> None:
     reply = {"text": json.dumps({"claims": [claim], "answered": True})}
     tokens = {"input_tokens": 1000, "output_tokens": 20}
     monkeypatch.setattr(llm, "MODELS", {"claude": lambda system, user, schema: reply | tokens})
-    monkeypatch.setattr(answer, "rewrite", lambda question, model, repo: ["redirect speed"])
+    monkeypatch.setattr(answer, "rewrite", lambda question, model, repo, saving: ["redirect speed"])
     monkeypatch.setattr(answer, "collect", lambda question, queries, repo: [source])
 
     answer.answer_question("Why?")

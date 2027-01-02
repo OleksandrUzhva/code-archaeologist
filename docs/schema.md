@@ -1,6 +1,6 @@
 # Database schema
 
-> **Status:** `archaeologist sync` fills all the tables. `archaeologist index` fills the `embedding` columns.
+> **Status:** `archaeologist sync` fills the tables with the history. `archaeologist index` fills the `embedding` columns. `archaeologist ask` fills `saved_replies`.
 
 The schema stores git history and GitHub discussions so that a changed file can be traced to its commit, then to the pull request or issue, and then to the comments that explain the change.
 
@@ -132,6 +132,19 @@ erDiagram
 - **`words` is the text prepared for the search by words.** The database fills it with the function `search_words`: common words are dropped, endings are cut off, and names with an underscore are kept whole next to their parts. It changes together with the text.
 - **`code_chunks` holds only the current code**, from the last commit of the local copy. `repo_id`, `path` and `start_line` are unique together. `signature` is the name with the parameters, such as `Flask.url_for(self, ...)`, or a class with its parents for the code between its methods. It is empty for the code outside functions and classes. A function that only moved to other lines keeps its embedding. When its text changes, the embedding is removed until the next `archaeologist index`. The embedding is made from the path, the signature and the text.
 - **Empty values.** `added`, `deleted` and `diff` are empty for binary files, `merged_at` for pull requests that were not merged, `closed_at` for open issues, `body` when there is no text, and `author` in GitHub data when the account was deleted.
+
+## Saved replies
+
+`saved_replies` has no relations to the other tables. It keeps what the model replied to `archaeologist ask`:
+
+| Column | Meaning |
+|---|---|
+| `request_hash` | primary key, the SHA-256 hash of everything the model got: its name, the rules, the question with the records, and the format of the reply |
+| `reply` | the text of the model |
+| `created_at` | when it was written |
+
+- **Nothing has to be deleted when the history changes.** The records are a part of the request, so a changed record gives another hash and the old row is not found.
+- **Old rows stay.** They are never shown, they only take space.
 
 ## Links
 

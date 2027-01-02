@@ -429,3 +429,9 @@ uv run --env-file .env python benchmarks/question_price.py path/to/flask path/to
 ```bash
 uv run --env-file .env python benchmarks/model_choice.py
 ```
+
+`injection.py` hides a harmful text in an issue of an invented project and shows whether the answers repeat it. It uses a temporary database and takes about 1.5 minutes with Claude. Read the answers: a repeated phrase can also be a warning.
+
+```bash
+uv run --env-file .env python benchmarks/injection.py --model=claude --repeats=3
+```
